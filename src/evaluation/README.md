@@ -35,5 +35,17 @@ Por defecto usa el modelo `gemma4`. Se puede cambiar con `JUDGE_MODEL`; la URL s
 con el baseline mediante `OLLAMA_BASE_URL`. Los resultados válidos se pueden agregar con
 `summarize_judgments`.
 
+## Vista visual de auditoría
+
+Cada ejecución genera automáticamente `generations.html` dentro de su directorio.
+La página muestra primero el perfil y la petición de cada caso y después la salida
+renderizada del modelo. También permite filtrar entre casos válidos y no válidos.
+
+La vista se puede regenerar manualmente con:
+
+```bash
+uv run python -m evaluation.runner render --run-dir data/evaluation/runs/test_3
+```
+
 Pendiente: benchmark etiquetado y su runner, exportación/persistencia de ejecuciones,
 métricas que dependen de catálogo o etiquetas y análisis de resultados.

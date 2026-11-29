@@ -19,6 +19,7 @@ from baseline.generator import (
     OllamaUnavailableError,
     generate_session,
 )
+from evaluation.audit_view import render_generations
 from evaluation.judge import (
     JudgeConfig,
     JudgeEvaluation,
@@ -213,6 +214,7 @@ def generate_run(
         persisted_config["duration_seconds"] = round(duration_seconds, 3)
         _write_json(config_path, persisted_config)
 
+    render_generations(run_dir)
     return run_dir
 
 
@@ -434,6 +436,12 @@ def _build_parser() -> argparse.ArgumentParser:
     evaluate_parser.add_argument("--skip-judge", action="store_true")
     evaluate_parser.add_argument("--judge-model")
     evaluate_parser.add_argument("--resume", action="store_true")
+
+    render_parser = subparsers.add_parser(
+        "render",
+        help="Render generations.jsonl as a visual HTML audit view.",
+    )
+    render_parser.add_argument("--run-dir", type=Path, required=True)
     return parser
 
 
@@ -470,13 +478,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             count = len(_read_jsonl(run_dir / "generations.jsonl"))
             print(f"Generated records: {count}. Run directory: {run_dir}")
         else:
-            summary = evaluate_run(
-                run_dir=args.run_dir,
-                skip_judge=args.skip_judge,
-                judge_model=args.judge_model,
-                resume=args.resume,
-            )
-            _print_summary(summary)
+            if args.command == "render":
+                output = render_generations(args.run_dir)
+                print(f"Rendered audit view: {output}")
+            else:
+                summary = evaluate_run(
+                    run_dir=args.run_dir,
+                    skip_judge=args.skip_judge,
+                    judge_model=args.judge_model,
+                    resume=args.resume,
+                )
+                _print_summary(summary)
         return 0
     except (OSError, ValueError) as error:
         parser.error(str(error))

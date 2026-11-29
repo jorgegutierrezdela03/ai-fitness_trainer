@@ -6,6 +6,7 @@ import pytest
 
 import evaluation.runner as runner
 from baseline.generator import OllamaUnavailableError
+from evaluation.audit_view import render_generations
 from evaluation.judge import JudgeConfig, JudgeEvaluation, JudgeResult
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
@@ -129,6 +130,7 @@ def test_generate_writes_config_limited_outputs_and_continues_after_failure(
     assert config["created_at"]
     assert isinstance(config["duration_seconds"], float)
     assert config["duration_seconds"] >= 0
+    assert (run_dir / "generations.html").exists()
 
 
 def test_generate_resume_skips_previously_saved_case_ids(tmp_path, sample_input, monkeypatch):
@@ -172,6 +174,51 @@ def test_generate_requires_run_id_when_resuming(tmp_path, sample_input):
 
     with pytest.raises(ValueError, match="requires --run-id"):
         runner.generate_run(dataset=dataset, runs_dir=tmp_path / "runs", resume=True)
+
+
+def test_render_generations_creates_visual_audit_view(tmp_path, sample_input):
+    run_dir = tmp_path / "audit-run"
+    write_generations(
+        run_dir,
+        [
+            generation_record(
+                "GD-STD-01",
+                sample_input,
+                json.dumps(
+                    {
+                        "response_type": "plan",
+                        "plan": {
+                            "title": "Rutina visible",
+                            "main_focus": "Hypertrophy",
+                            "estimated_duration_minutes": 45,
+                            "main_block": [
+                                {
+                                    "name": "Sentadilla",
+                                    "modality": "Strength",
+                                    "priority": "Primary",
+                                    "sets": 3,
+                                    "reps": "8-10",
+                                    "rest_seconds": 90,
+                                    "rpe": 7,
+                                    "primary_muscle_group": "Quadriceps",
+                                    "instructions": ["Mantén la técnica."],
+                                }
+                            ],
+                        },
+                    }
+                ),
+            )
+        ],
+    )
+
+    output = render_generations(run_dir)
+    html = output.read_text(encoding="utf-8")
+
+    assert output == run_dir / "generations.html"
+    assert "Usuario y petición" in html
+    assert "Rutina visible" in html
+    assert "Sentadilla" in html
+    assert "Mantén la técnica." in html
 
 
 def test_evaluate_runs_metrics_for_all_and_judge_only_for_valid_plans(

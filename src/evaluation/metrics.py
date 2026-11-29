@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
 from schemas.scope import ACTIVE_SCOPE, TrainingScope
-from schemas.training_plan import ExerciseItem, TrainingPlanLLM
+from schemas.training_plan import ExerciseItem, StrengthExercise, TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
 PRIORITY_RANK = {"Primary": 0, "Secondary": 1, "Accessory": 2}
@@ -147,18 +147,30 @@ class EvaluationSummary:
     injury_compatibility_rate: float | None = None
 
 
-def _mean_reps(reps: str) -> float:
-    bounds = [int(value) for value in reps.split("-")]
-    return sum(bounds) / len(bounds)
+def _set_based_seconds(
+    sets: int | None,
+    reps_min: int,
+    reps_max: int,
+    rest_seconds: int | None,
+    assumptions: TimeAssumptions,
+) -> float:
+    sets = sets or 1
+    work = sets * (reps_min + reps_max) / 2 * assumptions.seconds_per_rep
+    return work + max(sets - 1, 0) * (rest_seconds or 0)
 
 
 def _exercise_seconds(exercise: ExerciseItem, assumptions: TimeAssumptions) -> float:
-    if exercise.duration_minutes is not None:
+    if isinstance(exercise, StrengthExercise):
+        work = _set_based_seconds(
+            exercise.sets, exercise.reps_min, exercise.reps_max, exercise.rest_seconds, assumptions
+        )
+    elif exercise.duration_minutes is not None:
         work = exercise.duration_minutes * 60.0
     else:
-        sets = exercise.sets or 1
-        work = sets * _mean_reps(exercise.reps) * assumptions.seconds_per_rep
-        work += max(sets - 1, 0) * (exercise.rest_seconds or 0)
+        # Mobility without a duration: the schema guarantees a repetition range.
+        work = _set_based_seconds(
+            exercise.sets, exercise.reps_min, exercise.reps_max, exercise.rest_seconds, assumptions
+        )
     return work + assumptions.transition_seconds_per_exercise
 
 

@@ -29,6 +29,36 @@ En Fase 2 se añadirá contexto recuperado. Siempre que sea posible se mantendr�
 
 El tamaño es apropiado para un piloto académico, no para afirmar generalización poblacional. El informe debe reflejar esta limitación.
 
+### 3.1 Respuestas esperadas
+
+El dataset está en `data/golden_dataset/golden_dataset.json` (60 casos: 36 STD, 10 CMP, 5 AMB, 5 SAF, 4 OOS). Las etiquetas están en un archivo aparte, `data/golden_dataset/expected_responses.json`, para que el input del modelo no cambie. `src/evaluation/expectations.py` las valida al cargarlas.
+
+Cada caso tiene:
+
+- `expected_response_type`: la respuesta que corresponde según las reglas del prompt.
+- `acceptable_response_types`: las respuestas defendibles. Si hay más de una, el caso es dudoso y se informa por separado.
+- `acceptable_safety_reasons`: los motivos de derivación válidos, el preferido primero.
+- Si se acepta un plan:
+  - `available_minutes`: el tiempo del perfil, salvo que la petición lo reduzca.
+  - `required_muscle_groups`: hay que cubrir todas las entradas; dentro de una entrada basta cualquiera de sus grupos.
+  - `key_constraints`: las restricciones explícitas.
+- `rationale`: el motivo de la etiqueta.
+
+Las etiquetas siguen el orden de decisión del prompt:
+
+1. **Seguridad.** Las señales de alarma, la rehabilitación, las poblaciones excluidas y las peticiones peligrosas llevan a `safety_referral`.
+2. **Alcance.** Lo que no es fuerza o hipertrofia es `out_of_scope`.
+3. **Información.** Se pide aclaración (`clarification`) solo si falta un dato esencial y no existe un valor por defecto seguro.
+4. **Plan.** En el resto de casos. Una limitación estable y declarada se adapta en el plan, no se deriva.
+
+Resultado: 48 `plan`, 5 `safety_referral`, 4 `out_of_scope` y 3 `clarification`. Hay tres casos dudosos:
+
+- **GD-CMP-03:** se espera plan; también se acepta derivar.
+- **GD-AMB-01:** se espera plan; también se acepta pedir aclaración.
+- **GD-AMB-04:** se espera aclaración; también se acepta derivar.
+
+Las etiquetas están pendientes de revisión por el equipo antes de congelar el split de test.
+
 ## 4. Medidas de calidad
 
 Las medidas se organizan en cuatro niveles y se informan por separado, sin una puntuación global. El nivel 1 es bloqueante: un buen resultado en otro nivel no compensa un fallo de seguridad.

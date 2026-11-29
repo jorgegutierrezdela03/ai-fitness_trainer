@@ -7,12 +7,13 @@ import json
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 from pydantic import ValidationError
 
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, LLMResponse
+from schemas.training_plan import ModalityType
 from schemas.user_profile import SessionGenerationInput
 
 from .prompt import render_system_prompt
@@ -74,6 +75,9 @@ def build_payload(session_input: SessionGenerationInput, config: OllamaConfig) -
     return payload
 
 
+EXERCISE_TAGS = set(get_args(ModalityType))
+
+
 def _validation_errors(error: ValidationError, response_type: object) -> list[dict[str, Any]]:
     errors = []
     for item in error.errors():
@@ -81,6 +85,12 @@ def _validation_errors(error: ValidationError, response_type: object) -> list[di
         # In a discriminated union, Pydantic prefixes the location with the tag ("plan.plan...").
         if location and location[0] == response_type:
             location = location[1:]
+        # Same for exercises: "main_block.0.Strength.sets" becomes "main_block.0.sets".
+        location = [
+            part
+            for index, part in enumerate(location)
+            if not (part in EXERCISE_TAGS and index > 0 and isinstance(location[index - 1], int))
+        ]
         errors.append(
             {"location": ".".join(str(part) for part in location), "message": item["msg"]}
         )

@@ -38,7 +38,8 @@ export interface Exercise {
   primary_muscle_group?: string | null;
   secondary_muscle_groups?: string[] | null;
   sets?: number | null;
-  reps?: string | null;
+  reps_min?: number | null;
+  reps_max?: number | null;
   rest_seconds?: number | null;
   rpe?: number | null;
   duration_minutes?: number | null;
@@ -89,6 +90,14 @@ export interface SessionResult {
     relative_error: number;
     within_tolerance: boolean;
   } | null;
+  /** Deterministic checks of a valid plan against the profile. Empty for other responses. */
+  plan_checks: PlanCheck[];
+}
+
+export interface PlanCheck {
+  check: "volume" | "uniqueness" | "available_time" | "level" | "injury";
+  passed: boolean;
+  details: string[];
 }
 
 export interface FormOptions {

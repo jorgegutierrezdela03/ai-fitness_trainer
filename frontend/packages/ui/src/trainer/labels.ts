@@ -31,6 +31,19 @@ const LABELS: Record<string, string> = {
   Accessory: "Accesorio",
   Cardio: "Cardio",
   Mobility: "Movilidad",
+  Chest: "Pecho",
+  Quadriceps: "Cuádriceps",
+  Hamstrings: "Isquiotibiales",
+  Glutes: "Glúteos",
+  Shoulders: "Hombros",
+  Biceps: "Bíceps",
+  Triceps: "Tríceps",
+  Calves: "Gemelos",
+  Core: "Core",
+  Full_Body: "Cuerpo entero",
+  Low: "Baja",
+  Moderate: "Moderada",
+  High: "Alta",
 };
 
 /** Spanish label for a schema value. Unknown values are shown as they are. */

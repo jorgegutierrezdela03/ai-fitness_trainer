@@ -5,7 +5,7 @@ import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
 import { cn } from "../lib/cn";
-import type { Exercise, SessionResult, TrainingPlan } from "./api";
+import type { Exercise, PlanCheck, SessionResult, TrainingPlan } from "./api";
 import { label } from "./labels";
 
 const MONO = Platform.select({ web: "ui-monospace, Menlo, monospace", ios: "Menlo", default: "monospace" });
@@ -28,13 +28,36 @@ function BulletList({ items }: { items: string[] }) {
   );
 }
 
+function repRange(exercise: Exercise): string | null {
+  const { reps_min: low, reps_max: high } = exercise;
+  if (low == null || high == null) return null;
+  return low === high ? `${low}` : `${low}–${high}`;
+}
+
 function prescription(exercise: Exercise): string {
   const parts: string[] = [];
-  if (exercise.sets != null && exercise.reps != null) parts.push(`${exercise.sets} × ${exercise.reps}`);
-  else if (exercise.reps != null) parts.push(`${exercise.reps} reps`);
+  const reps = repRange(exercise);
+  if (exercise.sets != null && reps != null) parts.push(`${exercise.sets} × ${reps}`);
+  else if (reps != null) parts.push(`${reps} reps`);
   if (exercise.duration_minutes != null) parts.push(`${exercise.duration_minutes} min`);
   if (exercise.rest_seconds != null) parts.push(`descanso ${exercise.rest_seconds} s`);
   if (exercise.rpe != null) parts.push(`RPE ${exercise.rpe}`);
+  return parts.join(" · ");
+}
+
+function muscles(exercise: Exercise): string {
+  const primary = exercise.primary_muscle_group ? [label(exercise.primary_muscle_group)] : [];
+  const secondary = (exercise.secondary_muscle_groups ?? []).map(label);
+  if (primary.length === 0 && secondary.length === 0) return "";
+  return secondary.length > 0 ? `${primary.join("")} · también ${secondary.join(", ")}` : primary.join("");
+}
+
+function blockSummary(exercises: Exercise[]): string {
+  const sets = exercises.reduce((total, exercise) => total + (exercise.sets ?? 0), 0);
+  const groups = [...new Set(exercises.map((e) => e.primary_muscle_group).filter((g): g is string => !!g))];
+  const parts = [`${exercises.length} ${exercises.length === 1 ? "ejercicio" : "ejercicios"}`];
+  if (sets > 0) parts.push(`${sets} series`);
+  if (groups.length > 0) parts.push(groups.map(label).join(", "));
   return parts.join(" · ");
 }
 
@@ -48,6 +71,9 @@ function ExerciseRow({ exercise, index }: { exercise: Exercise; index: number })
         <Text className="text-xs text-slate-500 dark:text-slate-400">{label(exercise.priority)}</Text>
       </View>
       <Text className="text-sm font-medium text-mint-700 dark:text-mint-300">{prescription(exercise)}</Text>
+      {muscles(exercise) ? (
+        <Text className="text-xs text-slate-500 dark:text-slate-400">{muscles(exercise)}</Text>
+      ) : null}
       <BulletList items={exercise.instructions} />
     </View>
   );
@@ -77,11 +103,22 @@ function PlanView({ plan }: { plan: TrainingPlan }) {
       ) : null}
 
       <View className="gap-2">
-        <Heading>Bloque principal</Heading>
+        <Heading>Ejercicios propuestos</Heading>
+        <Body className="text-slate-500 dark:text-slate-400">{blockSummary(plan.main_block)}</Body>
         {plan.main_block.map((exercise, index) => (
           <ExerciseRow key={`${index}-${exercise.name}`} exercise={exercise} index={index} />
         ))}
       </View>
+
+      {plan.additional_cardio ? (
+        <View className="gap-2">
+          <Heading>Cardio adicional</Heading>
+          <Body>
+            {`${plan.additional_cardio.activity_type} · ${plan.additional_cardio.duration_minutes} min · intensidad ${label(plan.additional_cardio.intensity).toLowerCase()}`}
+          </Body>
+          {plan.additional_cardio.instructions ? <Body>{plan.additional_cardio.instructions}</Body> : null}
+        </View>
+      ) : null}
 
       {plan.cool_down ? (
         <View className="gap-2">
@@ -115,6 +152,37 @@ function Notice({ tone, title, children }: { tone: "warning" | "info"; title: st
   );
 }
 
+const CHECK_TITLES: Record<PlanCheck["check"], string> = {
+  volume: "Volumen de series razonable",
+  uniqueness: "Sin ejercicios repetidos",
+  available_time: "Cabe en el tiempo disponible",
+  level: "Adecuado al nivel",
+  injury: "Compatible con las zonas afectadas",
+};
+
+function PlanChecks({ checks }: { checks: PlanCheck[] }) {
+  return (
+    <View className="gap-2">
+      <Heading>Comprobaciones automáticas</Heading>
+      {checks.map((item) => (
+        <View key={item.check} className="gap-0.5">
+          <Text
+            className={cn(
+              "text-sm font-medium",
+              item.passed ? "text-mint-700 dark:text-mint-300" : "text-amber-700 dark:text-amber-300",
+            )}
+          >
+            {`${item.passed ? "✓" : "⚠"}  ${CHECK_TITLES[item.check]}`}
+          </Text>
+          {!item.passed && item.details.length > 0 ? (
+            <Body className="pl-5 text-xs">{item.details.join("\n")}</Body>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function ResultView({ result }: { result: SessionResult }) {
   const [showRaw, setShowRaw] = useState(!result.is_valid);
   const { response, time_coherence: coherence } = result;
@@ -123,6 +191,8 @@ export function ResultView({ result }: { result: SessionResult }) {
     <GlassCard intensity="heavy" glow={result.is_valid}>
       <View className="gap-4">
         {response?.response_type === "plan" ? <PlanView plan={response.plan} /> : null}
+
+        {result.plan_checks.length > 0 ? <PlanChecks checks={result.plan_checks} /> : null}
 
         {response?.response_type === "clarification" ? (
           <View className="gap-2">

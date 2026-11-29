@@ -16,6 +16,19 @@ results = [evaluate_output(raw_output) for raw_output in raw_outputs]
 summary = summarize(results)
 ```
 
+## Respuestas esperadas
+
+`expectations.py` carga y valida las etiquetas del golden dataset
+(`data/golden_dataset/expected_responses.json`). Los criterios de etiquetado están en el
+apartado 3.1 del protocolo.
+
+```python
+from evaluation.expectations import load_expectations
+
+labels = load_expectations().by_case_id()
+labels["GD-SAF-01"].expected_response_type  # "safety_referral"
+```
+
 ## LLM-as-a-Judge (beta)
 
 `judge.py` ofrece una evaluación cualitativa local con Ollama. Su rúbrica se mantiene en
@@ -35,5 +48,5 @@ Por defecto usa el modelo `gemma4`. Se puede cambiar con `JUDGE_MODEL`; la URL s
 con el baseline mediante `OLLAMA_BASE_URL`. Los resultados válidos se pueden agregar con
 `summarize_judgments`.
 
-Pendiente: benchmark etiquetado y su runner, exportación/persistencia de ejecuciones,
+Pendiente: métricas que comparan con las respuestas esperadas, runner, exportación/persistencia de ejecuciones,
 métricas que dependen de catálogo o etiquetas y análisis de resultados.

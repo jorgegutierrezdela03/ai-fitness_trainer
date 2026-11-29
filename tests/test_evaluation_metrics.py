@@ -44,7 +44,8 @@ def exercise(priority="Primary", **overrides):
         "priority": priority,
         "primary_muscle_group": "Chest",
         "sets": 3,
-        "reps": "10",
+        "reps_min": 10,
+        "reps_max": 10,
         "rest_seconds": 60,
         "rpe": 8,
         "instructions": ["Control the descent."],
@@ -126,7 +127,7 @@ def test_strength_time_counts_work_and_rest_between_sets():
 
 
 def test_rep_range_uses_midpoint():
-    plan = TrainingPlanLLM.model_validate(make_plan(exercise(reps="8-12", sets=1)))
+    plan = TrainingPlanLLM.model_validate(make_plan(exercise(reps_min=8, reps_max=12, sets=1)))
     assert calculate_plan_minutes(plan, NO_OVERHEAD) == pytest.approx(40 / 60)
 
 
@@ -149,9 +150,10 @@ def test_empty_warm_up_adds_no_time():
 
 
 def test_mobility_and_cardio_time():
-    mobility = exercise(
-        priority="Accessory", modality="Mobility", rpe=None, rest_seconds=None, sets=2, reps="5"
-    )
+    mobility = {
+        "name": "Band pull-apart", "modality": "Mobility", "priority": "Accessory",
+        "sets": 2, "reps_min": 5, "reps_max": 5, "instructions": ["Move slowly."],
+    }
     cardio = {
         "name": "Bike", "modality": "Cardio", "priority": "Accessory",
         "duration_minutes": 10, "cardio_intensity": "Low", "instructions": ["Keep pace."],

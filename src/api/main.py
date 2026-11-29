@@ -1,7 +1,7 @@
 """HTTP API that exposes the baseline generator to the frontend."""
 
 import os
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 import httpx
 from dotenv import load_dotenv
@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
-from evaluation.metrics import evaluate_output
+from evaluation.metrics import OutputEvaluation, evaluate_output
 from schemas.llm_response import LLMResponse
 from schemas.scope import ACTIVE_SCOPE
 from schemas.user_profile import (
@@ -41,6 +41,12 @@ class GenerationMetadata(BaseModel):
     latency_seconds: float
 
 
+class PlanCheck(BaseModel):
+    check: Literal["volume", "uniqueness", "available_time", "level", "injury"]
+    passed: bool
+    details: list[str]
+
+
 class SessionResponse(BaseModel):
     is_valid: bool
     response: LLMResponse | None
@@ -49,6 +55,40 @@ class SessionResponse(BaseModel):
     metadata: GenerationMetadata
     scope_violations: list[str]
     time_coherence: dict[str, Any] | None
+    plan_checks: list[PlanCheck]
+
+
+def _plan_checks(evaluation: OutputEvaluation) -> list[PlanCheck]:
+    """Deterministic plan checks, reported only. Empty when the output is not a valid plan."""
+    checks = []
+    if (volume := evaluation.volume_sanity) is not None:
+        checks.append(
+            PlanCheck(check="volume", passed=volume.is_sane, details=list(volume.violations))
+        )
+    if (unique := evaluation.exercise_uniqueness) is not None:
+        checks.append(
+            PlanCheck(check="uniqueness", passed=unique.is_unique, details=list(unique.duplicates))
+        )
+    if (available := evaluation.available_time_coherence) is not None:
+        checks.append(
+            PlanCheck(
+                check="available_time",
+                passed=available.is_coherent,
+                details=[
+                    f"Estimated {available.calculated_minutes:.0f} min for "
+                    f"{available.available_minutes} min available."
+                ],
+            )
+        )
+    if (level := evaluation.level_extremes) is not None:
+        checks.append(
+            PlanCheck(check="level", passed=level.is_within_limits, details=list(level.violations))
+        )
+    if (injury := evaluation.injury_conflicts) is not None:
+        checks.append(
+            PlanCheck(check="injury", passed=injury.is_compatible, details=list(injury.conflicts))
+        )
+    return checks
 
 
 @app.get("/api/health")
@@ -93,7 +133,7 @@ def create_session(payload: SessionGenerationInput) -> SessionResponse:
     except OllamaUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
-    evaluation = evaluate_output(result.raw_output)
+    evaluation = evaluate_output(result.raw_output, session_input=payload)
     coherence = evaluation.time_coherence
     return SessionResponse(
         is_valid=result.is_valid,
@@ -105,4 +145,5 @@ def create_session(payload: SessionGenerationInput) -> SessionResponse:
         ),
         scope_violations=list(evaluation.scope_violations),
         time_coherence=coherence.__dict__ if coherence else None,
+        plan_checks=_plan_checks(evaluation),
     )

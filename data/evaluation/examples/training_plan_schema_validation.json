@@ -30,11 +30,10 @@
         "Shoulders"
       ],
       "sets": 3,
-      "reps": "8-10",
+      "reps_min": 8,
+      "reps_max": 10,
       "rest_seconds": 120,
       "rpe": 8,
-      "duration_minutes": null,
-      "cardio_intensity": null,
       "instructions": [
         "Keep dumbbells at a 30-degree incline with neutral grip to protect the anterior shoulder.",
         "Control the lowering phase over 2 seconds and stop just above chest level."
@@ -49,11 +48,10 @@
         "Triceps"
       ],
       "sets": 3,
-      "reps": "8-10",
+      "reps_min": 8,
+      "reps_max": 10,
       "rest_seconds": 120,
       "rpe": 8,
-      "duration_minutes": null,
-      "cardio_intensity": null,
       "instructions": [
         "Maintain slight elbow tuck (roughly 45 degrees) relative to torso.",
         "Retract scapulae before initiating the press."
@@ -66,11 +64,10 @@
       "primary_muscle_group": "Triceps",
       "secondary_muscle_groups": [],
       "sets": 3,
-      "reps": "10-12",
+      "reps_min": 10,
+      "reps_max": 12,
       "rest_seconds": 90,
       "rpe": 8,
-      "duration_minutes": null,
-      "cardio_intensity": null,
       "instructions": [
         "Keep elbows pinned to your ribs throughout the full range of motion.",
         "Pause for 1 second at full elbow extension."
@@ -85,11 +82,10 @@
         "Back"
       ],
       "sets": 3,
-      "reps": "12-15",
+      "reps_min": 12,
+      "reps_max": 15,
       "rest_seconds": 60,
       "rpe": 7,
-      "duration_minutes": null,
-      "cardio_intensity": null,
       "instructions": [
         "Pull rope toward eye level while externally rotating forearms.",
         "Focus on rear deltoid and rotator cuff engagement without shrugging."

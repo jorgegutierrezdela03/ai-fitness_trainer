@@ -16,6 +16,8 @@ SAMPLE = (
     / "examples"
     / "sample_user_input.json"
 )
+PLAN_EXAMPLE = SAMPLE.with_name("training_plan_schema_validation.json")
+BACKEND_FIELDS = ("session_id", "user_id", "generated_at", "exercise_ids_resolved")
 REFERRAL = {"response_type": "safety_referral", "reason": "warning_sign", "message": "Consulta."}
 
 
@@ -60,6 +62,23 @@ def test_invalid_output_keeps_raw_text_and_errors(sample):
     assert not any(location.startswith("plan.plan") for location in locations)
 
 
+def test_exercise_error_location_omits_modality_tag(sample):
+    exercise = {"name": "Press", "modality": "Strength", "priority": "Primary"}
+    plan = {
+        "title": "x",
+        "main_focus": "Hypertrophy",
+        "estimated_duration_minutes": 45,
+        "main_block": [exercise],
+    }
+    raw = json.dumps({"response_type": "plan", "plan": plan})
+    result = generate_session(
+        SessionGenerationInput.model_validate(sample), OllamaConfig(), ollama_client(raw)
+    )
+    locations = [error["location"] for error in result.validation_errors]
+    assert "plan.main_block.0.sets" in locations
+    assert not any("Strength" in location for location in locations)
+
+
 def test_options_follow_active_scope():
     body = TestClient(api_main.app).get("/api/options").json()
     assert body["goals"] == ["Hypertrophy", "Strength"]
@@ -75,6 +94,30 @@ def test_session_endpoint_returns_response(sample, monkeypatch):
     assert body["is_valid"] is True
     assert body["response"]["response_type"] == "safety_referral"
     assert body["metadata"]["model"] == "qwen2.5:7b"
+
+
+def test_session_endpoint_reports_plan_checks(sample, monkeypatch):
+    example = json.loads(PLAN_EXAMPLE.read_text(encoding="utf-8"))
+    plan = {key: value for key, value in example.items() if key not in BACKEND_FIELDS}
+    raw = json.dumps({"response_type": "plan", "plan": plan})
+
+    def fake_generate(session_input):
+        return generate_session(session_input, OllamaConfig(), ollama_client(raw))
+
+    monkeypatch.setattr(api_main, "generate_session", fake_generate)
+    body = TestClient(api_main.app).post("/api/sessions", json=sample).json()
+    assert body["is_valid"] is True
+    checks = {item["check"] for item in body["plan_checks"]}
+    assert checks == {"volume", "uniqueness", "available_time", "level", "injury"}
+
+
+def test_non_plan_response_has_no_plan_checks(sample, monkeypatch):
+    def fake_generate(session_input):
+        return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
+
+    monkeypatch.setattr(api_main, "generate_session", fake_generate)
+    body = TestClient(api_main.app).post("/api/sessions", json=sample).json()
+    assert body["plan_checks"] == []
 
 
 def test_session_endpoint_rejects_invalid_input(sample):

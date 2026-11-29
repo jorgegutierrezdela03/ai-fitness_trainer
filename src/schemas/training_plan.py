@@ -1,8 +1,8 @@
 """Output schema for the Training Plan LLM, including all the necessary fields and validations."""
 
 from datetime import datetime
-from typing import List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from typing import Annotated, List, Literal, Optional, Union
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class StrictModel(BaseModel):
@@ -11,8 +11,9 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-# A single count ("12") or an ascending range ("8-10").
-REPS_PATTERN = r"^[1-9]\d{0,2}(-[1-9]\d{0,2})?$"
+# Repetitions are two integers instead of a text such as "8-10". With constrained decoding,
+# the local model left a free-text `reps` field empty every time; an integer cannot be empty.
+MAX_REPS = 50
 
 # --- 1. CONTROLLED VOCABULARIES (Closed Options) ---
 MuscleGroup = Literal[
@@ -63,7 +64,26 @@ class CoolDownSection(StrictModel):
 
 
 # --- 3. CORE COMPONENT: EXERCISE ITEM ---
-class ExerciseItem(StrictModel):
+# One model per modality, selected by `modality`. Each model declares exactly the parameters
+# its modality needs, so the JSON schema itself marks them as required. This lets constrained
+# decoding (Ollama `format`) enforce them, instead of relying only on a Python validator.
+
+def _check_rep_range(reps_min: Optional[int], reps_max: Optional[int]) -> None:
+    if (reps_min is None) != (reps_max is None):
+        raise ValueError("reps_min and reps_max must be given together.")
+    if reps_min is not None and reps_max is not None and reps_max < reps_min:
+        raise ValueError("reps_max must be greater than or equal to reps_min.")
+
+
+def _instructions_field():
+    # Technical instructions (Mandatory, 1 to 2 items as defined in P1-02.1)
+    return Field(
+        ..., min_length=1, max_length=2,
+        description="Brief, exercise-specific technical cues (maximum 2), adapted to user restrictions if applicable."
+    )
+
+
+class _ExerciseBase(StrictModel):
     name: str = Field(
         ..., description="Standard, descriptive name of the exercise."
     )
@@ -73,84 +93,81 @@ class ExerciseItem(StrictModel):
     priority: PriorityLevel = Field(
         ..., description="Importance within the session: Primary, Secondary, or Accessory."
     )
-    
-    # Muscle groups (Optional at field level because pure Cardio may not target a single muscle group)
+    # Optional here because pure Cardio may not target a single muscle group.
     primary_muscle_group: Optional[MuscleGroup] = Field(
         None, description="Main muscle group targeted by the exercise, when applicable."
     )
     secondary_muscle_groups: Optional[List[MuscleGroup]] = Field(
         default_factory=list, description="Secondary or synergistic muscle groups involved."
     )
-    
-    # Modality-dependent training parameters
-    sets: Optional[int] = Field(
-        None, ge=1, le=15, description="Number of working sets (applicable to Strength or Mobility)."
+
+
+class StrengthExercise(_ExerciseBase):
+    modality: Literal["Strength"] = Field(..., description="Strength exercise.")
+    primary_muscle_group: MuscleGroup = Field(
+        ..., description="Main muscle group targeted by the exercise."
     )
-    reps: Optional[str] = Field(
-        None, pattern=REPS_PATTERN,
-        description="Target repetitions or ascending repetition range, e.g., '8-10' or '12' (for Strength or Mobility)."
+    sets: int = Field(..., ge=1, le=15, description="Number of working sets.")
+    reps_min: int = Field(
+        ..., ge=1, le=MAX_REPS, description="Lowest target repetitions per set, e.g., 8 in '8-10'."
+    )
+    reps_max: int = Field(
+        ..., ge=1, le=MAX_REPS,
+        description="Highest target repetitions per set, e.g., 10 in '8-10'. Equal to reps_min for a fixed count."
+    )
+    rest_seconds: int = Field(..., ge=0, le=600, description="Rest time between sets in seconds.")
+    rpe: int = Field(
+        ..., ge=1, le=10, description="Target intensity using Rate of Perceived Exertion from 1 to 10."
+    )
+    instructions: List[str] = _instructions_field()
+
+    @model_validator(mode="after")
+    def check_rep_range(self):
+        _check_rep_range(self.reps_min, self.reps_max)
+        return self
+
+
+class CardioExercise(_ExerciseBase):
+    modality: Literal["Cardio"] = Field(..., description="Cardiovascular exercise.")
+    duration_minutes: int = Field(..., ge=1, le=120, description="Duration in minutes.")
+    cardio_intensity: CardioIntensity = Field(
+        ..., description="Cardiovascular intensity level: Low, Moderate, or High."
+    )
+    instructions: List[str] = _instructions_field()
+
+
+class MobilityExercise(_ExerciseBase):
+    modality: Literal["Mobility"] = Field(..., description="Mobility exercise.")
+    sets: Optional[int] = Field(None, ge=1, le=15, description="Number of sets, when applicable.")
+    reps_min: Optional[int] = Field(
+        None, ge=1, le=MAX_REPS,
+        description="Lowest repetitions per set. Given with reps_max when there is no duration."
+    )
+    reps_max: Optional[int] = Field(
+        None, ge=1, le=MAX_REPS,
+        description="Highest repetitions per set. Equal to reps_min for a fixed count."
     )
     rest_seconds: Optional[int] = Field(
-        None, ge=0, le=600, description="Rest time between sets in seconds (required for Strength)."
-    )
-    rpe: Optional[int] = Field(
-        None, ge=1, le=10, description="Target intensity using Rate of Perceived Exertion from 1 to 10 (required for Strength)."
+        None, ge=0, le=600, description="Rest time between sets in seconds, when applicable."
     )
     duration_minutes: Optional[int] = Field(
-        None, ge=1, le=120, description="Duration in minutes (required for Cardio, optional for Mobility)."
+        None, ge=1, le=120, description="Duration in minutes. Required when there are no reps."
     )
-    cardio_intensity: Optional[CardioIntensity] = Field(
-        None, description="Cardiovascular intensity level: Low, Moderate, or High (required for Cardio)."
-    )
-    
-    # Technical instructions (Mandatory, 1 to 2 items as defined in P1-02.1)
-    instructions: List[str] = Field(
-        ..., min_length=1, max_length=2, 
-        description="Brief, exercise-specific technical cues (maximum 2), adapted to user restrictions if applicable."
-    )
+    instructions: List[str] = _instructions_field()
 
-    @field_validator("reps")
-    @classmethod
-    def check_reps_range_is_ascending(cls, value: Optional[str]) -> Optional[str]:
-        if value and "-" in value:
-            low, high = (int(part) for part in value.split("-"))
-            if low >= high:
-                raise ValueError("A repetition range must be ascending, e.g., '8-10'.")
-        return value
-
-    # Cross-field validator enforcing P1-02.1 modality rules (both required and forbidden fields)
-    @model_validator(mode='after')
-    def check_modality_parameters(self):
-        if self.modality == "Strength":
-            if None in (self.sets, self.reps, self.rest_seconds, self.rpe, self.primary_muscle_group):
-                raise ValueError(
-                    "Strength exercises require: sets, reps, rest_seconds, rpe, and primary_muscle_group."
-                )
-            if self.cardio_intensity is not None or self.duration_minutes is not None:
-                raise ValueError(
-                    "Strength exercises must not include cardio_intensity or duration_minutes."
-                )
-
-        elif self.modality == "Cardio":
-            if None in (self.duration_minutes, self.cardio_intensity):
-                raise ValueError(
-                    "Cardio exercises require: duration_minutes and cardio_intensity."
-                )
-            if any(x is not None for x in (self.sets, self.reps, self.rest_seconds, self.rpe)):
-                raise ValueError(
-                    "Cardio exercises must not include strength parameters (sets, reps, rest_seconds, rpe)."
-                )
-
-        elif self.modality == "Mobility":
-            if self.duration_minutes is None and self.reps is None:
-                raise ValueError(
-                    "Mobility exercises require either duration_minutes or reps."
-                )
-            if any(x is not None for x in (self.rpe, self.cardio_intensity)):
-                raise ValueError(
-                    "Mobility exercises must not include rpe or cardio_intensity."
-                )
+    # A JSON schema cannot express "one of these two fields", so this rule stays in Python.
+    @model_validator(mode="after")
+    def check_duration_or_reps(self):
+        _check_rep_range(self.reps_min, self.reps_max)
+        if self.duration_minutes is None and self.reps_min is None:
+            raise ValueError("Mobility exercises require either duration_minutes or reps.")
         return self
+
+
+ExerciseItem = Annotated[
+    Union[StrengthExercise, CardioExercise, MobilityExercise],
+    Field(discriminator="modality"),
+]
 
 
 # --- 4. MAIN LLM OUTPUT SCHEMA ---

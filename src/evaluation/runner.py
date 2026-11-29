@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from collections.abc import Sequence
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
@@ -136,6 +137,7 @@ def generate_run(
     limit: int | None = None,
     resume: bool = False,
 ) -> Path:
+    started = time.perf_counter()
     if limit is not None and limit < 1:
         raise ValueError("--limit must be a positive integer.")
     if resume and run_id is None:
@@ -159,6 +161,7 @@ def generate_run(
         "timeout_seconds": config.timeout_seconds,
         "limit": limit,
         "created_at": datetime.now(UTC).isoformat(),
+        "duration_seconds": None,
     }
     _ensure_generate_run(run_dir, run_config, resume)
 
@@ -200,6 +203,15 @@ def generate_run(
             }
         _append_jsonl(generations_path, record)
         completed_case_ids.add(case_id)
+
+    duration_seconds = time.perf_counter() - started
+    config_path = run_dir / "run_config.json"
+    if config_path.exists():
+        persisted_config = json.loads(config_path.read_text(encoding="utf-8"))
+        if resume:
+            duration_seconds += float(persisted_config.get("duration_seconds", 0.0))
+        persisted_config["duration_seconds"] = round(duration_seconds, 3)
+        _write_json(config_path, persisted_config)
 
     return run_dir
 

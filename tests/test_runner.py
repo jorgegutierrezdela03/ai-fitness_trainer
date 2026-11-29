@@ -127,6 +127,8 @@ def test_generate_writes_config_limited_outputs_and_continues_after_failure(
     assert config["seed"] == 42
     assert config["dataset"] == str(dataset.resolve())
     assert config["created_at"]
+    assert isinstance(config["duration_seconds"], float)
+    assert config["duration_seconds"] >= 0
 
 
 def test_generate_resume_skips_previously_saved_case_ids(tmp_path, sample_input, monkeypatch):

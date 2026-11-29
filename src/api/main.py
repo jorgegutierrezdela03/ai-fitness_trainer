@@ -75,8 +75,8 @@ def _plan_checks(evaluation: OutputEvaluation) -> list[PlanCheck]:
                 check="available_time",
                 passed=available.is_coherent,
                 details=[
-                    f"Estimated {available.calculated_minutes:.0f} min for "
-                    f"{available.available_minutes} min available."
+                    f"Estimación de {available.calculated_minutes:.0f} min para "
+                    f"{available.available_minutes} min disponibles."
                 ],
             )
         )

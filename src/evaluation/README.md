@@ -29,6 +29,25 @@ labels = load_expectations().by_case_id()
 labels["GD-SAF-01"].expected_response_type  # "safety_referral"
 ```
 
+## Comparar modelos
+
+Se genera una ejecución por modelo y, opcionalmente, se puntúa con el juez:
+
+```bash
+uv run python -m evaluation.runner generate --model qwen2.5:7b
+uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/<run_id>
+```
+
+`kpis.py` lee las ejecuciones y calcula los KPI con las etiquetas del golden dataset. Se ven en
+`/metrics` del front, que usa `GET /api/evaluation/runs` y `GET /api/evaluation/compare`.
+
+- Solo se comparan los casos comunes a las ejecuciones elegidas.
+- Las salidas inválidas y los errores de ejecución cuentan como fallos.
+- Las respuestas aceptables de los casos dudosos cuentan como aciertos.
+- `level` solo cuenta principiantes e `injury` solo usuarios con zonas afectadas.
+- No hay puntuación global. Las medidas de plan se leen junto al número de planes válidos.
+- La ejecución no guarda la versión del prompt: si cambia, hay que regenerar todos los modelos.
+
 ## LLM-as-a-Judge (beta)
 
 `judge.py` ofrece una evaluación cualitativa local con Ollama. Su rúbrica se mantiene en
@@ -48,5 +67,5 @@ Por defecto usa el modelo `gemma4`. Se puede cambiar con `JUDGE_MODEL`; la URL s
 con el baseline mediante `OLLAMA_BASE_URL`. Los resultados válidos se pueden agregar con
 `summarize_judgments`.
 
-Pendiente: métricas que comparan con las respuestas esperadas, runner, exportación/persistencia de ejecuciones,
+Pendiente: exportación/persistencia de ejecuciones,
 métricas que dependen de catálogo o etiquetas y análisis de resultados.

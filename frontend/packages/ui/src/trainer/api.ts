@@ -145,7 +145,7 @@ function describeError(status: number, body: unknown): string {
   return `Error ${status} de la API.`;
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(url, init);

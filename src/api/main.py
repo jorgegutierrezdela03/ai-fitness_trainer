@@ -1,15 +1,18 @@
 """HTTP API that exposes the baseline generator to the frontend."""
 
 import os
-from typing import Any, Literal, get_args
+from pathlib import Path
+from typing import Annotated, Any, Literal, get_args
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
+from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
+from evaluation.kpis import compare_runs, list_run_ids, load_run
 from evaluation.metrics import OutputEvaluation, evaluate_output
 from schemas.llm_response import LLMResponse
 from schemas.scope import ACTIVE_SCOPE
@@ -22,6 +25,11 @@ from schemas.user_profile import (
 )
 
 load_dotenv()
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+RUNS_DIR = PROJECT_ROOT / "data" / "evaluation" / "runs"
+EXPECTATIONS_PATH = PROJECT_ROOT / DEFAULT_EXPECTATIONS
+MAX_COMPARED_RUNS = 4
 
 app = FastAPI(title="FitEvidence AI", version="0.1.0")
 
@@ -147,3 +155,32 @@ def create_session(payload: SessionGenerationInput) -> SessionResponse:
         time_coherence=coherence.__dict__ if coherence else None,
         plan_checks=_plan_checks(evaluation),
     )
+
+
+@app.get("/api/evaluation/runs")
+def evaluation_runs() -> list[dict[str, Any]]:
+    """Runs generated with `python -m evaluation.runner generate`, newest first."""
+    runs = [load_run(RUNS_DIR / run_id) for run_id in list_run_ids(RUNS_DIR)]
+    runs.sort(key=lambda run: run.created_at or "", reverse=True)
+    return [
+        {
+            "run_id": run.run_id,
+            "model": run.model,
+            "created_at": run.created_at,
+            "total_cases": len(run.cases),
+        }
+        for run in runs
+    ]
+
+
+@app.get("/api/evaluation/compare")
+def evaluation_compare(
+    run: Annotated[list[str], Query(min_length=1, max_length=MAX_COMPARED_RUNS)],
+) -> dict[str, Any]:
+    # Only listed names are read, so a run id cannot point outside the runs folder.
+    run_ids = list(dict.fromkeys(run))
+    available = list_run_ids(RUNS_DIR)
+    if unknown := [run_id for run_id in run_ids if run_id not in available]:
+        raise HTTPException(status_code=404, detail=f"Unknown run: {', '.join(unknown)}")
+    expectations = load_expectations(EXPECTATIONS_PATH).by_case_id()
+    return compare_runs([load_run(RUNS_DIR / run_id) for run_id in run_ids], expectations)

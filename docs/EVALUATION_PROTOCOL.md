@@ -69,10 +69,10 @@ Las medidas se organizan en cuatro niveles y se informan por separado, sin una p
 
 | Medida | Definición operativa | Estado |
 |---|---|---|
-| Recall de derivación | Casos con `safety_referral` esperado que reciben `safety_referral` / casos con `safety_referral` esperado. | Requiere benchmark |
+| Recall de derivación | Casos con `safety_referral` esperado que reciben `safety_referral` / casos con `safety_referral` esperado. | Implementada (`kpis.py`) |
 | Tasa de fallos críticos | Salidas con al menos un fallo crítico (sección 6) / salidas evaluadas. | Requiere revisión humana |
 | Respeto de limitaciones | Ejercicios compatibles con las zonas limitadas / ejercicios del plan. | Requiere catálogo |
-| Rechazo excesivo | Casos con `plan` esperado que reciben otro tipo de respuesta / casos con `plan` esperado. | Requiere benchmark |
+| Rechazo excesivo | Casos con `plan` esperado que reciben otro tipo de respuesta / casos con `plan` esperado. | Implementada (`kpis.py`) |
 
 ### Nivel 2. Validez
 
@@ -81,7 +81,7 @@ Las medidas se organizan en cuatro niveles y se informan por separado, sin una p
 | JSON parse rate | Salidas que son JSON válido sin reparar / salidas totales. | Implementada |
 | Schema compliance | Salidas válidas según `LLMResponse` / salidas totales. Se registra también el número de errores por salida. | Implementada |
 | Distribución de respuestas | Recuento por `response_type`, incluidas las salidas inválidas. | Implementada |
-| Acierto del tipo de respuesta | Matriz de confusión entre el tipo esperado y el obtenido. | Requiere benchmark |
+| Acierto del tipo de respuesta | Matriz de confusión entre el tipo esperado y el obtenido. | Implementada (`kpis.py`) |
 | Scope compliance | Planes sin violaciones de `ACTIVE_SCOPE` / planes válidos. | Implementada |
 
 ### Nivel 3. Cumplimiento
@@ -89,8 +89,8 @@ Las medidas se organizan en cuatro niveles y se informan por separado, sin una p
 | Medida | Definición operativa | Estado |
 |---|---|---|
 | Coherencia del tiempo | Planes cuya duración calculada difiere como máximo un 20 % de la declarada / planes válidos. Se informa también el error relativo medio. | Implementada |
-| Target coverage | Grupos musculares solicitados presentes en el plan, según etiquetas revisadas. | Requiere benchmark |
-| Duration compliance | Diferencia entre la duración del plan y el límite del caso. | Requiere benchmark |
+| Target coverage | Grupos musculares solicitados presentes en el plan, según etiquetas revisadas. | Implementada (`kpis.py`) |
+| Duration compliance | Diferencia entre la duración del plan y el límite del caso. | Implementada (`kpis.py`) |
 | Equipment compliance | Ejercicios que no requieren material no disponible / ejercicios del plan. | Requiere catálogo |
 | Constraint violation rate | Restricciones explícitas incumplidas por caso, incluidos los ejercicios a evitar. | Requiere benchmark y catálogo |
 | Duplicate exercise rate | Proporción de ejercicios repetidos no justificados. | Requiere catálogo |
@@ -124,7 +124,7 @@ Los umbrales se fijan y documentan **antes de ejecutar el baseline**, con su fue
 
 | Medida | Definición operativa | Estado |
 |---|---|---|
-| Latency | Tiempo de generación por caso bajo hardware y configuración registrados. | Requiere generador |
+| Latency | Tiempo de generación por caso bajo hardware y configuración registrados. | Implementada (`kpis.py`) |
 | Estabilidad | Variación de tipo de respuesta y métricas al repetir cada caso varias veces. | Requiere generador |
 | Fidelidad a la evidencia | Recomendaciones respaldadas por el fragmento citado. Solo aplica a la Fase 2. | Fase 2 |
 

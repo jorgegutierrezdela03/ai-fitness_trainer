@@ -66,9 +66,11 @@ function Field({ title, error, children }: { title: string; error?: string; chil
 export interface TrainerScreenProps {
   /** API origin, e.g. "http://localhost:8000". Empty string uses the same origin (Next.js proxy). */
   apiBaseUrl: string;
+  /** Shows a button that opens the model comparison. */
+  onOpenMetrics?: () => void;
 }
 
-export function TrainerScreen({ apiBaseUrl }: TrainerScreenProps) {
+export function TrainerScreen({ apiBaseUrl, onOpenMetrics }: TrainerScreenProps) {
   const [options, setOptions] = useState<FormOptions | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -206,6 +208,13 @@ export function TrainerScreen({ apiBaseUrl }: TrainerScreenProps) {
             <Text className="text-base text-slate-600 dark:text-slate-300">
               Completa tu perfil y describe qué quieres entrenar hoy.
             </Text>
+            {onOpenMetrics ? (
+              <View className="flex-row">
+                <Button variant="ghost" size="sm" onPress={onOpenMetrics}>
+                  Comparar modelos →
+                </Button>
+              </View>
+            ) : null}
           </View>
 
           {loadError ? (

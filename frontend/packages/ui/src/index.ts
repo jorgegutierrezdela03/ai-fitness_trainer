@@ -21,6 +21,7 @@ export { Input, inputFieldVariants, type InputProps } from "./components/Input";
 export { DemoScreen } from "./demo/DemoScreen";
 export { GradientBackground, type GradientBackgroundProps } from "./demo/GradientBackground";
 
+export { MetricsScreen, type MetricsScreenProps } from "./metrics/MetricsScreen";
 export * from "./trainer/api";
 export { ResultView } from "./trainer/ResultView";
 export { TrainerScreen, type TrainerScreenProps } from "./trainer/TrainerScreen";

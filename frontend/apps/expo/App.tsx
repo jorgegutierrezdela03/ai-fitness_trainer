@@ -1,8 +1,9 @@
 import "./global.css";
 
-import { TrainerScreen } from "@fitevidence/ui";
+import { MetricsScreen, TrainerScreen } from "@fitevidence/ui";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
+import { useState } from "react";
 
 // Dark is the primary theme. Remove this line to follow the system setting.
 colorScheme.set("dark");
@@ -12,9 +13,14 @@ colorScheme.set("dark");
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export default function App() {
+  const [showMetrics, setShowMetrics] = useState(false);
   return (
     <>
-      <TrainerScreen apiBaseUrl={API_URL} />
+      {showMetrics ? (
+        <MetricsScreen apiBaseUrl={API_URL} onBack={() => setShowMetrics(false)} />
+      ) : (
+        <TrainerScreen apiBaseUrl={API_URL} onOpenMetrics={() => setShowMetrics(true)} />
+      )}
       <StatusBar style="light" />
     </>
   );

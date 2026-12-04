@@ -23,5 +23,6 @@ export { GradientBackground, type GradientBackgroundProps } from "./demo/Gradien
 
 export { MetricsScreen, type MetricsScreenProps } from "./metrics/MetricsScreen";
 export * from "./trainer/api";
-export { ResultView } from "./trainer/ResultView";
+export { JudgePanel, type JudgePanelProps } from "./trainer/JudgePanel";
+export { ResultView, type ResultViewProps } from "./trainer/ResultView";
 export { TrainerScreen, type TrainerScreenProps } from "./trainer/TrainerScreen";

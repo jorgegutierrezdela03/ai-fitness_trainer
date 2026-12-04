@@ -52,8 +52,7 @@ uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/<run_
 
 `judge.py` ofrece una evaluación cualitativa local con Ollama. Su rúbrica se mantiene en
 `src/prompts/judge_system_prompt.md`. Debe ejecutarse después de la validación determinista
-y recibir un `TrainingPlanLLM` ya validado. No se integra automáticamente con la API ni
-persiste los juicios. Puntúa `profile_alignment`, `request_adherence`, `programming_quality`
+y recibir un `TrainingPlanLLM` ya validado. Puntúa `profile_alignment`, `request_adherence`, `programming_quality`
 y `safety_and_compatibility` de 0 a 5; el razonamiento y los demás textos del juez se
 generan en inglés.
 
@@ -66,6 +65,16 @@ result = judge_plan(session_input, validated_plan, JudgeConfig.from_env())
 Por defecto usa el modelo `gemma4`. Se puede cambiar con `JUDGE_MODEL`; la URL se comparte
 con el baseline mediante `OLLAMA_BASE_URL`. Los resultados válidos se pueden agregar con
 `summarize_judgments`.
+
+Se usa en dos sitios, y en ninguno modifica el plan:
+
+- **Front:** el botón «Evaluar con el juez» bajo cada rutina válida llama a `POST /api/judge`.
+  Ese juicio no se guarda.
+- **Lotes:** `python -m evaluation.runner evaluate` puntúa los planes de una ejecución y
+  `/metrics` muestra las medias.
+
+El juez es otro modelo, no una persona: antes de usar sus notas como medida de calidad hay que
+contrastarlas con la revisión humana de una muestra (rúbrica de la sección 5 del protocolo).
 
 Pendiente: exportación/persistencia de ejecuciones,
 métricas que dependen de catálogo o etiquetas y análisis de resultados.

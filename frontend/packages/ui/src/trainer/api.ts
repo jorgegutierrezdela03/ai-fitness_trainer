@@ -115,6 +115,27 @@ export interface HealthStatus {
   ollama: "ok" | "unreachable";
   model: string;
   model_available: boolean;
+  judge_model: string;
+  judge_model_available: boolean;
+}
+
+export type JudgeCriterion =
+  | "profile_alignment"
+  | "request_adherence"
+  | "programming_quality"
+  | "safety_and_compatibility";
+
+export type JudgeEvaluation = Record<JudgeCriterion, { reasoning: string; score: number }> & {
+  overall_summary: string;
+  critical_flags: string[];
+};
+
+export interface JudgeResult {
+  is_valid: boolean;
+  judgment: JudgeEvaluation | null;
+  validation_errors: { location: string; message: string }[];
+  raw_output: string;
+  metadata: { model?: string; latency_ms?: number };
 }
 
 export class ApiError extends Error {
@@ -170,5 +191,18 @@ export function generateSession(baseUrl: string, input: SessionGenerationInput):
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
+  });
+}
+
+/** Scores a valid plan with the second local model (the judge). */
+export function judgePlan(
+  baseUrl: string,
+  input: SessionGenerationInput,
+  plan: TrainingPlan,
+): Promise<JudgeResult> {
+  return request<JudgeResult>(`${baseUrl}/api/judge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_input: input, plan }),
   });
 }

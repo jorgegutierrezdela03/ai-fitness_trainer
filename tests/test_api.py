@@ -131,3 +131,60 @@ def test_session_endpoint_reports_unavailable_ollama(sample, monkeypatch):
 
     monkeypatch.setattr(api_main, "generate_session", failing_generate)
     assert TestClient(api_main.app).post("/api/sessions", json=sample).status_code == 503
+
+
+JUDGMENT = {
+    name: {"reasoning": "Fine.", "score": 4}
+    for name in (
+        "profile_alignment",
+        "request_adherence",
+        "programming_quality",
+        "safety_and_compatibility",
+    )
+} | {"overall_summary": "Good.", "critical_flags": []}
+
+
+def judge_payload(sample):
+    example = json.loads(PLAN_EXAMPLE.read_text(encoding="utf-8"))
+    plan = {key: value for key, value in example.items() if key not in BACKEND_FIELDS}
+    return {"session_input": sample, "plan": plan}
+
+
+def patch_judge(monkeypatch, content, status=200):
+    real = api_main.judge_plan
+
+    def fake_judge(session_input, plan):
+        return real(session_input, plan, client=ollama_client(content, status))
+
+    monkeypatch.setattr(api_main, "judge_plan", fake_judge)
+
+
+def test_judge_endpoint_returns_scores(sample, monkeypatch):
+    patch_judge(monkeypatch, json.dumps(JUDGMENT))
+    body = TestClient(api_main.app).post("/api/judge", json=judge_payload(sample)).json()
+    assert body["is_valid"] is True
+    assert body["judgment"]["programming_quality"]["score"] == 4
+
+
+def test_judge_endpoint_keeps_invalid_judgments(sample, monkeypatch):
+    patch_judge(monkeypatch, '{"overall_summary": "x"}')
+    body = TestClient(api_main.app).post("/api/judge", json=judge_payload(sample)).json()
+    assert body["is_valid"] is False
+    assert body["raw_output"] == '{"overall_summary": "x"}'
+
+
+def test_judge_endpoint_reports_unavailable_ollama(sample, monkeypatch):
+    patch_judge(monkeypatch, "", status=500)
+    response = TestClient(api_main.app).post("/api/judge", json=judge_payload(sample))
+    assert response.status_code == 503
+
+
+def test_judge_endpoint_rejects_invalid_plans(sample):
+    payload = judge_payload(sample)
+    payload["plan"]["main_block"] = []
+    assert TestClient(api_main.app).post("/api/judge", json=payload).status_code == 422
+
+
+def test_installed_accepts_the_latest_tag():
+    assert api_main._installed("gemma4", {"gemma4:latest"})
+    assert not api_main._installed("gemma4", {"gemma4:e2b"})

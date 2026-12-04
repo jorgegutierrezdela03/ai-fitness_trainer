@@ -5,7 +5,8 @@ import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
 import { cn } from "../lib/cn";
-import type { Exercise, PlanCheck, SessionResult, TrainingPlan } from "./api";
+import type { Exercise, JudgeResult, PlanCheck, SessionResult, TrainingPlan } from "./api";
+import { JudgePanel } from "./JudgePanel";
 import { label } from "./labels";
 
 const MONO = Platform.select({ web: "ui-monospace, Menlo, monospace", ios: "Menlo", default: "monospace" });
@@ -183,7 +184,14 @@ function PlanChecks({ checks }: { checks: PlanCheck[] }) {
   );
 }
 
-export function ResultView({ result }: { result: SessionResult }) {
+export interface ResultViewProps {
+  result: SessionResult;
+  /** Scores the plan with the judge. Omit it to hide the judge panel. */
+  onJudge?: (plan: TrainingPlan) => Promise<JudgeResult>;
+  judgeModel?: string | null;
+}
+
+export function ResultView({ result, onJudge, judgeModel = null }: ResultViewProps) {
   const [showRaw, setShowRaw] = useState(!result.is_valid);
   const { response, time_coherence: coherence } = result;
 
@@ -193,6 +201,10 @@ export function ResultView({ result }: { result: SessionResult }) {
         {response?.response_type === "plan" ? <PlanView plan={response.plan} /> : null}
 
         {result.plan_checks.length > 0 ? <PlanChecks checks={result.plan_checks} /> : null}
+
+        {response?.response_type === "plan" && onJudge ? (
+          <JudgePanel judgeModel={judgeModel} onJudge={() => onJudge(response.plan)} />
+        ) : null}
 
         {response?.response_type === "clarification" ? (
           <View className="gap-2">

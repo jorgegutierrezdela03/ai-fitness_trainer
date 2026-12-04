@@ -14,6 +14,7 @@ import {
   fetchHealth,
   fetchOptions,
   generateSession,
+  judgePlan,
   type HealthStatus,
   type SessionGenerationInput,
   type SessionResult,
@@ -100,6 +101,8 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics }: TrainerScreenProps)
   const [isGenerating, setIsGenerating] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<SessionResult | null>(null);
+  // The judge must see the same input the plan was generated from, not later form edits.
+  const [resultInput, setResultInput] = useState<SessionGenerationInput | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -170,8 +173,11 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics }: TrainerScreenProps)
     setIsGenerating(true);
     setSubmitError(null);
     setResult(null);
+    const input = buildInput();
     try {
-      setResult(await generateSession(apiBaseUrl, buildInput()));
+      const generated = await generateSession(apiBaseUrl, input);
+      setResultInput(input);
+      setResult(generated);
     } catch (error) {
       setSubmitError(messageOf(error));
     } finally {
@@ -406,7 +412,23 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics }: TrainerScreenProps)
                 ) : null}
               </Section>
 
-              {result ? <ResultView result={result} /> : null}
+              {result ? (
+                <ResultView
+                  key={`${result.metadata.latency_seconds}-${result.raw_output.length}`}
+                  result={result}
+                  judgeModel={health?.judge_model ?? null}
+                  onJudge={
+                    resultInput && health?.judge_model_available !== false
+                      ? (plan) => judgePlan(apiBaseUrl, resultInput, plan)
+                      : undefined
+                  }
+                />
+              ) : null}
+              {result?.response?.response_type === "plan" && health && !health.judge_model_available ? (
+                <Text className="text-center text-xs text-amber-700 dark:text-amber-300">
+                  {`El juez ${health.judge_model} no está descargado. Ejecuta \`ollama pull ${health.judge_model}\`.`}
+                </Text>
+              ) : null}
             </>
           ) : null}
         </ScrollView>

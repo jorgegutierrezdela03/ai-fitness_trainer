@@ -12,10 +12,12 @@ from pydantic import BaseModel
 
 from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
 from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
+from evaluation.judge import JudgeConfig, JudgeEvaluation, judge_plan
 from evaluation.kpis import compare_runs, list_run_ids, load_run
 from evaluation.metrics import OutputEvaluation, evaluate_output
 from schemas.llm_response import LLMResponse
 from schemas.scope import ACTIVE_SCOPE
+from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import (
     BiologicalSex,
     BodyArea,
@@ -99,24 +101,40 @@ def _plan_checks(evaluation: OutputEvaluation) -> list[PlanCheck]:
     return checks
 
 
+class JudgeRequest(BaseModel):
+    session_input: SessionGenerationInput
+    plan: TrainingPlanLLM
+
+
+class JudgeResponse(BaseModel):
+    is_valid: bool
+    judgment: JudgeEvaluation | None
+    validation_errors: list[dict[str, str]]
+    raw_output: str
+    metadata: dict[str, Any]
+
+
+def _installed(model: str, names: set[str]) -> bool:
+    # Ollama lists a model pulled without a tag as "<name>:latest".
+    return model in names or f"{model}:latest" in names
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     config = OllamaConfig.from_env()
+    judge = JudgeConfig.from_env()
     try:
         tags = httpx.get(f"{config.base_url}/api/tags", timeout=3).json()
     except httpx.HTTPError:
-        return {
-            "api": "ok",
-            "ollama": "unreachable",
-            "model": config.model,
-            "model_available": False,
-        }
-    names = {item.get("name") for item in tags.get("models", [])}
+        tags = None
+    names = {item.get("name") for item in (tags or {}).get("models", [])}
     return {
         "api": "ok",
-        "ollama": "ok",
+        "ollama": "ok" if tags is not None else "unreachable",
         "model": config.model,
-        "model_available": config.model in names,
+        "model_available": _installed(config.model, names),
+        "judge_model": judge.model,
+        "judge_model_available": _installed(judge.model, names),
     }
 
 
@@ -184,3 +202,19 @@ def evaluation_compare(
         raise HTTPException(status_code=404, detail=f"Unknown run: {', '.join(unknown)}")
     expectations = load_expectations(EXPECTATIONS_PATH).by_case_id()
     return compare_runs([load_run(RUNS_DIR / run_id) for run_id in run_ids], expectations)
+
+
+@app.post("/api/judge", response_model=JudgeResponse)
+def judge_session(payload: JudgeRequest) -> JudgeResponse:
+    """Scores a validated plan with a second local model. Report only: the plan is not changed."""
+    try:
+        result = judge_plan(payload.session_input, payload.plan)
+    except OllamaUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return JudgeResponse(
+        is_valid=result.is_valid,
+        judgment=result.judgment,
+        validation_errors=result.validation_errors,
+        raw_output=result.raw_output,
+        metadata=result.metadata,
+    )

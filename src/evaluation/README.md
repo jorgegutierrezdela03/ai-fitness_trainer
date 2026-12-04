@@ -66,6 +66,14 @@ Por defecto usa el modelo `gemma4`. Se puede cambiar con `JUDGE_MODEL`; la URL s
 con el baseline mediante `OLLAMA_BASE_URL`. Los resultados válidos se pueden agregar con
 `summarize_judgments`.
 
+Algunos modelos no admiten la salida estructurada de Ollama: `gemma4` en Ollama 0.40 responde
+«structured output is unavailable». En ese caso el juez repite la petición con el esquema dentro
+del prompt. La respuesta se sigue validando con Pydantic, y solo se acepta un bloque ```json si es
+la respuesta entera. Cada juicio guarda `structured_output` en sus metadatos.
+
+El juez tampoco es estable: con temperatura 0 y la misma semilla, un mismo plan puede recibir
+notas distintas (ocurrió con `gemma4`). Para medir con él, conviene repetir cada juicio.
+
 Se usa en dos sitios, y en ninguno modifica el plan:
 
 - **Front:** el botón «Evaluar con el juez» bajo cada rutina válida llama a `POST /api/judge`.

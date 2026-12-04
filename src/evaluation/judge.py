@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -78,10 +79,27 @@ class JudgeSummary:
     safety_and_compatibility_mean: float | None
 
 
+# Ollama's answer when a model cannot use constrained decoding (e.g., gemma4 on 0.40).
+STRUCTURED_OUTPUT_UNAVAILABLE = "structured output is unavailable"
+# The whole answer is one ```json fenced block: the only wrapper accepted without the schema.
+FENCED_JSON = re.compile(r"\A\s*```(?:json)?\s*\n(.*)\n\s*```\s*\Z", re.DOTALL)
+
+
+def _schema_instruction() -> str:
+    schema = json.dumps(JudgeEvaluation.model_json_schema(), ensure_ascii=False)
+    return f"\n\nReturn a single JSON object that matches this JSON schema:\n{schema}"
+
+
+def _unfence(raw_output: str) -> str:
+    match = FENCED_JSON.match(raw_output)
+    return match.group(1) if match else raw_output
+
+
 def build_judge_payload(
     session_input: SessionGenerationInput,
     plan: TrainingPlanLLM,
     config: JudgeConfig,
+    structured_output: bool = True,
 ) -> dict[str, Any]:
     user_content = json.dumps(
         {
@@ -90,16 +108,41 @@ def build_judge_payload(
         },
         ensure_ascii=False,
     )
-    return {
+    system_prompt = render_judge_system_prompt()
+    payload: dict[str, Any] = {
         "model": config.model,
         "messages": [
-            {"role": "system", "content": render_judge_system_prompt()},
+            {
+                "role": "system",
+                "content": system_prompt
+                if structured_output
+                else system_prompt + _schema_instruction(),
+            },
             {"role": "user", "content": user_content},
         ],
         "stream": False,
         "options": {"temperature": config.temperature, "seed": config.seed},
-        "format": JudgeEvaluation.model_json_schema(),
     }
+    if structured_output:
+        payload["format"] = JudgeEvaluation.model_json_schema()
+    return payload
+
+
+def _post(
+    http: httpx.Client, url: str, payload: dict[str, Any]
+) -> tuple[httpx.Response | None, httpx.HTTPError | None]:
+    try:
+        response = http.post(url, json=payload)
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        return None, error
+    return response, None
+
+
+def _unsupported_structured_output(error: httpx.HTTPError) -> bool:
+    if not isinstance(error, httpx.HTTPStatusError):
+        return False
+    return STRUCTURED_OUTPUT_UNAVAILABLE in error.response.text
 
 
 def _validation_errors(error: ValidationError) -> list[dict[str, str]]:
@@ -120,37 +163,48 @@ def judge_plan(
 ) -> JudgeResult:
     config = config or JudgeConfig.from_env()
     http = client or httpx.Client(timeout=config.timeout_seconds)
+    url = f"{config.base_url}/api/chat"
+    structured_output = True
     started = time.perf_counter()
     try:
-        response = http.post(
-            f"{config.base_url}/api/chat",
-            json=build_judge_payload(session_input, plan, config),
-        )
-        response.raise_for_status()
-    except httpx.HTTPError as error:
-        raise OllamaUnavailableError(f"Ollama judge request failed: {error}") from error
+        response, error = _post(http, url, build_judge_payload(session_input, plan, config))
+        if error is not None and _unsupported_structured_output(error):
+            # Same request with the schema in the prompt; the answer is still validated.
+            structured_output = False
+            response, error = _post(
+                http, url, build_judge_payload(session_input, plan, config, structured_output)
+            )
+        if error is not None or response is None:
+            raise OllamaUnavailableError(f"Ollama judge request failed: {error}") from error
     finally:
         if client is None:
             http.close()
     latency_ms = (time.perf_counter() - started) * 1000
+    metadata = {
+        "model": config.model,
+        "latency_ms": round(latency_ms, 2),
+        "structured_output": structured_output,
+    }
 
     raw_output = response.json().get("message", {}).get("content", "")
     try:
-        judgment = JudgeEvaluation.model_validate_json(raw_output)
+        judgment = JudgeEvaluation.model_validate_json(
+            raw_output if structured_output else _unfence(raw_output)
+        )
     except ValidationError as error:
         return JudgeResult(
             is_valid=False,
             judgment=None,
             raw_output=raw_output,
             validation_errors=_validation_errors(error),
-            metadata={"model": config.model, "latency_ms": round(latency_ms, 2)},
+            metadata=metadata,
         )
     return JudgeResult(
         is_valid=True,
         judgment=judgment,
         raw_output=raw_output,
         validation_errors=[],
-        metadata={"model": config.model, "latency_ms": round(latency_ms, 2)},
+        metadata=metadata,
     )
 
 

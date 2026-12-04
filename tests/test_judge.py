@@ -76,9 +76,7 @@ def make_valid_result(scores) -> JudgeResult:
     )
 
 
-def test_build_judge_payload_excludes_user_id_and_uses_structured_output(
-    session_input, plan
-):
+def test_build_judge_payload_excludes_user_id_and_uses_structured_output(session_input, plan):
     config = JudgeConfig()
     payload = build_judge_payload(session_input, plan, config)
     user_message = json.loads(payload["messages"][1]["content"])
@@ -215,3 +213,76 @@ def test_criterion_score_requires_reasoning_before_bounded_score():
         CriterionScore(reasoning="Invalid low score.", score=-1)
     with pytest.raises(ValidationError):
         CriterionScore(reasoning="Invalid high score.", score=6)
+
+
+VALID_JUDGMENT = {
+    name: {"reasoning": "Fine.", "score": 3}
+    for name in (
+        "profile_alignment",
+        "request_adherence",
+        "programming_quality",
+        "safety_and_compatibility",
+    )
+} | {"overall_summary": "Acceptable.", "critical_flags": []}
+
+
+def fallback_client(content):
+    """Ollama that rejects constrained decoding, as gemma4 does, and answers without it."""
+    requests = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        if "format" in body:
+            return httpx.Response(501, json={"error": "structured output is unavailable"})
+        return httpx.Response(200, json={"message": {"content": content}})
+
+    return httpx.Client(transport=httpx.MockTransport(handler)), requests
+
+
+@pytest.mark.parametrize(
+    "content",
+    [json.dumps(VALID_JUDGMENT), "```json\n" + json.dumps(VALID_JUDGMENT, indent=1) + "\n```"],
+)
+def test_judge_falls_back_when_structured_output_is_unavailable(session_input, plan, content):
+    client, requests = fallback_client(content)
+    result = judge_plan(session_input, plan, JudgeConfig(), client)
+    assert result.is_valid
+    assert result.metadata["structured_output"] is False
+    assert "format" not in requests[1]
+    assert "JSON schema" in requests[1]["messages"][0]["content"]
+
+
+@pytest.mark.parametrize(
+    "content", ["Here it is:\n```json\n{}\n```", "```json\n{}\n```\nDone.", "not json"]
+)
+def test_fallback_only_accepts_a_bare_or_fully_fenced_json(session_input, plan, content):
+    client, _ = fallback_client(content)
+    result = judge_plan(session_input, plan, JudgeConfig(), client)
+    assert not result.is_valid
+    assert result.raw_output == content
+
+
+def test_structured_output_is_not_unfenced(session_input, plan):
+    fenced = "```json\n" + json.dumps(VALID_JUDGMENT) + "\n```"
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"message": {"content": fenced}})
+        )
+    )
+    result = judge_plan(session_input, plan, JudgeConfig(), client)
+    assert not result.is_valid
+    assert result.metadata["structured_output"] is True
+
+
+def test_other_http_errors_do_not_trigger_the_fallback(session_input, plan):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(501, json={"error": "something else"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(OllamaUnavailableError):
+        judge_plan(session_input, plan, JudgeConfig(), client)
+    assert len(calls) == 1

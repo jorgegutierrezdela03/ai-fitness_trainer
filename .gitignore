@@ -41,3 +41,5 @@ Thumbs.db
 outputs/
 reports/generated/
 data/evaluation/runs/
+# Local routine history: it holds profiles with health data.
+data/app/

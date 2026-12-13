@@ -21,8 +21,10 @@ export { Input, inputFieldVariants, type InputProps } from "./components/Input";
 export { DemoScreen } from "./demo/DemoScreen";
 export { GradientBackground, type GradientBackgroundProps } from "./demo/GradientBackground";
 
+export { CalendarScreen, type CalendarScreenProps } from "./calendar/CalendarScreen";
 export { MetricsScreen, type MetricsScreenProps } from "./metrics/MetricsScreen";
 export * from "./trainer/api";
+export { CompletionButton, type CompletionButtonProps } from "./trainer/CompletionButton";
 export { JudgePanel, type JudgePanelProps } from "./trainer/JudgePanel";
-export { ResultView, type ResultViewProps } from "./trainer/ResultView";
+export { PlanView, ResultView, type ResultViewProps } from "./trainer/ResultView";
 export { TrainerScreen, type TrainerScreenProps } from "./trainer/TrainerScreen";

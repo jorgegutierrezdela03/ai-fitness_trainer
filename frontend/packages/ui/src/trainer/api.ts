@@ -92,6 +92,8 @@ export interface SessionResult {
   } | null;
   /** Deterministic checks of a valid plan against the profile. Empty for other responses. */
   plan_checks: PlanCheck[];
+  /** Id in the routine history. Only valid plans are saved. */
+  routine_id: string | null;
 }
 
 export interface PlanCheck {
@@ -204,5 +206,39 @@ export function judgePlan(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session_input: input, plan }),
+  });
+}
+
+export interface RoutineSummary {
+  id: string;
+  /** Local day it was generated, YYYY-MM-DD. */
+  day: string;
+  created_at: string;
+  title: string;
+  main_focus: string;
+  estimated_duration_minutes: number;
+  completed_at: string | null;
+}
+
+export interface RoutineDetail extends RoutineSummary {
+  model: string;
+  session_request: string;
+  plan: TrainingPlan;
+}
+
+/** Routines generated in a month, given as YYYY-MM. */
+export function fetchRoutines(baseUrl: string, month: string): Promise<RoutineSummary[]> {
+  return request<RoutineSummary[]>(`${baseUrl}/api/routines?month=${month}`);
+}
+
+export function fetchRoutine(baseUrl: string, id: string): Promise<RoutineDetail> {
+  return request<RoutineDetail>(`${baseUrl}/api/routines/${encodeURIComponent(id)}`);
+}
+
+export function setRoutineCompletion(baseUrl: string, id: string, completed: boolean): Promise<RoutineDetail> {
+  return request<RoutineDetail>(`${baseUrl}/api/routines/${encodeURIComponent(id)}/completion`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ completed }),
   });
 }

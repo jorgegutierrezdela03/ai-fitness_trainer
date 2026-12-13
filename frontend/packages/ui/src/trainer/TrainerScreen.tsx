@@ -15,6 +15,7 @@ import {
   fetchOptions,
   generateSession,
   judgePlan,
+  setRoutineCompletion,
   type HealthStatus,
   type SessionGenerationInput,
   type SessionResult,
@@ -69,9 +70,11 @@ export interface TrainerScreenProps {
   apiBaseUrl: string;
   /** Shows a button that opens the model comparison. */
   onOpenMetrics?: () => void;
+  /** Shows a button that opens the calendar of generated routines. */
+  onOpenCalendar?: () => void;
 }
 
-export function TrainerScreen({ apiBaseUrl, onOpenMetrics }: TrainerScreenProps) {
+export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: TrainerScreenProps) {
   const [options, setOptions] = useState<FormOptions | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -214,11 +217,18 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics }: TrainerScreenProps)
             <Text className="text-base text-slate-600 dark:text-slate-300">
               Completa tu perfil y describe qué quieres entrenar hoy.
             </Text>
-            {onOpenMetrics ? (
-              <View className="flex-row">
-                <Button variant="ghost" size="sm" onPress={onOpenMetrics}>
-                  Comparar modelos →
-                </Button>
+            {onOpenMetrics || onOpenCalendar ? (
+              <View className="flex-row flex-wrap">
+                {onOpenCalendar ? (
+                  <Button variant="ghost" size="sm" onPress={onOpenCalendar}>
+                    Calendario →
+                  </Button>
+                ) : null}
+                {onOpenMetrics ? (
+                  <Button variant="ghost" size="sm" onPress={onOpenMetrics}>
+                    Comparar modelos →
+                  </Button>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -417,6 +427,12 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics }: TrainerScreenProps)
                   key={`${result.metadata.latency_seconds}-${result.raw_output.length}`}
                   result={result}
                   judgeModel={health?.judge_model ?? null}
+                  onSetCompleted={
+                    result.routine_id
+                      ? async (completed) =>
+                          (await setRoutineCompletion(apiBaseUrl, result.routine_id ?? "", completed)).completed_at
+                      : undefined
+                  }
                   onJudge={
                     resultInput && health?.judge_model_available !== false
                       ? (plan) => judgePlan(apiBaseUrl, resultInput, plan)

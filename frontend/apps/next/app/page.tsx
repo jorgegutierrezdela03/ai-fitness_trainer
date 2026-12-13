@@ -13,5 +13,11 @@ const TrainerScreen = dynamic(
 export default function Page() {
   const router = useRouter();
   // Empty base URL: requests go to /api on this origin and Next.js proxies them.
-  return <TrainerScreen apiBaseUrl="" onOpenMetrics={() => router.push("/metrics")} />;
+  return (
+    <TrainerScreen
+      apiBaseUrl=""
+      onOpenMetrics={() => router.push("/metrics")}
+      onOpenCalendar={() => router.push("/calendar")}
+    />
+  );
 }

@@ -6,6 +6,7 @@ import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
 import { cn } from "../lib/cn";
 import type { Exercise, JudgeResult, PlanCheck, SessionResult, TrainingPlan } from "./api";
+import { CompletionButton } from "./CompletionButton";
 import { JudgePanel } from "./JudgePanel";
 import { label } from "./labels";
 
@@ -80,7 +81,7 @@ function ExerciseRow({ exercise, index }: { exercise: Exercise; index: number })
   );
 }
 
-function PlanView({ plan }: { plan: TrainingPlan }) {
+export function PlanView({ plan }: { plan: TrainingPlan }) {
   const warmUp = [
     ...(plan.warm_up?.general_activation ?? []),
     ...(plan.warm_up?.specific_warmup ?? []),
@@ -189,9 +190,11 @@ export interface ResultViewProps {
   /** Scores the plan with the judge. Omit it to hide the judge panel. */
   onJudge?: (plan: TrainingPlan) => Promise<JudgeResult>;
   judgeModel?: string | null;
+  /** Marks the saved routine as done or not done. Omit it to hide the button. */
+  onSetCompleted?: (completed: boolean) => Promise<string | null>;
 }
 
-export function ResultView({ result, onJudge, judgeModel = null }: ResultViewProps) {
+export function ResultView({ result, onJudge, judgeModel = null, onSetCompleted }: ResultViewProps) {
   const [showRaw, setShowRaw] = useState(!result.is_valid);
   const { response, time_coherence: coherence } = result;
 
@@ -199,6 +202,10 @@ export function ResultView({ result, onJudge, judgeModel = null }: ResultViewPro
     <GlassCard intensity="heavy" glow={result.is_valid}>
       <View className="gap-4">
         {response?.response_type === "plan" ? <PlanView plan={response.plan} /> : null}
+
+        {response?.response_type === "plan" && onSetCompleted ? (
+          <CompletionButton completedAt={null} onChange={onSetCompleted} />
+        ) : null}
 
         {result.plan_checks.length > 0 ? <PlanChecks checks={result.plan_checks} /> : null}
 

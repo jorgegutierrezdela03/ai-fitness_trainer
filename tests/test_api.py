@@ -85,18 +85,18 @@ def test_options_follow_active_scope():
     assert "Beginner" in body["experience_levels"]
 
 
-def test_session_endpoint_returns_response(sample, monkeypatch):
+def test_session_endpoint_returns_response(sample, monkeypatch, user_client):
     def fake_generate(session_input):
         return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
-    body = TestClient(api_main.app).post("/api/sessions", json=sample).json()
+    body = user_client.post("/api/sessions", json=sample).json()
     assert body["is_valid"] is True
     assert body["response"]["response_type"] == "safety_referral"
     assert body["metadata"]["model"] == "qwen2.5:7b"
 
 
-def test_session_endpoint_reports_plan_checks(sample, monkeypatch):
+def test_session_endpoint_reports_plan_checks(sample, monkeypatch, user_client):
     example = json.loads(PLAN_EXAMPLE.read_text(encoding="utf-8"))
     plan = {key: value for key, value in example.items() if key not in BACKEND_FIELDS}
     raw = json.dumps({"response_type": "plan", "plan": plan})
@@ -105,32 +105,32 @@ def test_session_endpoint_reports_plan_checks(sample, monkeypatch):
         return generate_session(session_input, OllamaConfig(), ollama_client(raw))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
-    body = TestClient(api_main.app).post("/api/sessions", json=sample).json()
+    body = user_client.post("/api/sessions", json=sample).json()
     assert body["is_valid"] is True
     checks = {item["check"] for item in body["plan_checks"]}
     assert checks == {"volume", "uniqueness", "available_time", "level", "injury"}
 
 
-def test_non_plan_response_has_no_plan_checks(sample, monkeypatch):
+def test_non_plan_response_has_no_plan_checks(sample, monkeypatch, user_client):
     def fake_generate(session_input):
         return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
-    body = TestClient(api_main.app).post("/api/sessions", json=sample).json()
+    body = user_client.post("/api/sessions", json=sample).json()
     assert body["plan_checks"] == []
 
 
-def test_session_endpoint_rejects_invalid_input(sample):
+def test_session_endpoint_rejects_invalid_input(sample, user_client):
     sample["user_profile"]["age"] = 15
-    assert TestClient(api_main.app).post("/api/sessions", json=sample).status_code == 422
+    assert user_client.post("/api/sessions", json=sample).status_code == 422
 
 
-def test_session_endpoint_reports_unavailable_ollama(sample, monkeypatch):
+def test_session_endpoint_reports_unavailable_ollama(sample, monkeypatch, user_client):
     def failing_generate(session_input):
         return generate_session(session_input, OllamaConfig(), ollama_client("", status=500))
 
     monkeypatch.setattr(api_main, "generate_session", failing_generate)
-    assert TestClient(api_main.app).post("/api/sessions", json=sample).status_code == 503
+    assert user_client.post("/api/sessions", json=sample).status_code == 503
 
 
 JUDGMENT = {
@@ -159,30 +159,30 @@ def patch_judge(monkeypatch, content, status=200):
     monkeypatch.setattr(api_main, "judge_plan", fake_judge)
 
 
-def test_judge_endpoint_returns_scores(sample, monkeypatch):
+def test_judge_endpoint_returns_scores(sample, monkeypatch, admin_client):
     patch_judge(monkeypatch, json.dumps(JUDGMENT))
-    body = TestClient(api_main.app).post("/api/judge", json=judge_payload(sample)).json()
+    body = admin_client.post("/api/judge", json=judge_payload(sample)).json()
     assert body["is_valid"] is True
     assert body["judgment"]["programming_quality"]["score"] == 4
 
 
-def test_judge_endpoint_keeps_invalid_judgments(sample, monkeypatch):
+def test_judge_endpoint_keeps_invalid_judgments(sample, monkeypatch, admin_client):
     patch_judge(monkeypatch, '{"overall_summary": "x"}')
-    body = TestClient(api_main.app).post("/api/judge", json=judge_payload(sample)).json()
+    body = admin_client.post("/api/judge", json=judge_payload(sample)).json()
     assert body["is_valid"] is False
     assert body["raw_output"] == '{"overall_summary": "x"}'
 
 
-def test_judge_endpoint_reports_unavailable_ollama(sample, monkeypatch):
+def test_judge_endpoint_reports_unavailable_ollama(sample, monkeypatch, admin_client):
     patch_judge(monkeypatch, "", status=500)
-    response = TestClient(api_main.app).post("/api/judge", json=judge_payload(sample))
+    response = admin_client.post("/api/judge", json=judge_payload(sample))
     assert response.status_code == 503
 
 
-def test_judge_endpoint_rejects_invalid_plans(sample):
+def test_judge_endpoint_rejects_invalid_plans(sample, admin_client):
     payload = judge_payload(sample)
     payload["plan"]["main_block"] = []
-    assert TestClient(api_main.app).post("/api/judge", json=payload).status_code == 422
+    assert admin_client.post("/api/judge", json=payload).status_code == 422
 
 
 def test_installed_accepts_the_latest_tag():

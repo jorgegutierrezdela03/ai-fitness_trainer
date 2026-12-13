@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 import api.main as api_main
 from evaluation.expectations import load_expectations
@@ -164,29 +163,27 @@ def test_missing_runs_folder_is_empty(tmp_path):
     assert list_run_ids(tmp_path / "missing") == []
 
 
-def test_api_lists_and_compares_runs(tmp_path, monkeypatch):
+def test_api_lists_and_compares_runs(tmp_path, monkeypatch, admin_client):
     runs = tmp_path / "runs"
     write_run(runs, "a", {"GD-OOS-01": OUT_OF_SCOPE}, model="model-a")
     write_run(runs, "b", {"GD-OOS-01": REFERRAL}, model="model-b")
     monkeypatch.setattr(api_main, "RUNS_DIR", runs)
-    client = TestClient(api_main.app)
+    client = admin_client
     assert {r["model"] for r in client.get("/api/evaluation/runs").json()} == {"model-a", "model-b"}
     body = client.get("/api/evaluation/compare", params={"run": ["a", "b"]}).json()
     assert [r["run_id"] for r in body["runs"]] == ["a", "b"]
 
 
 @pytest.mark.parametrize("run_id", ["missing", "../runs/a", "/etc"])
-def test_api_rejects_unlisted_runs(tmp_path, monkeypatch, run_id):
+def test_api_rejects_unlisted_runs(tmp_path, monkeypatch, run_id, admin_client):
     write_run(tmp_path / "runs", "a", {"GD-OOS-01": OUT_OF_SCOPE})
     monkeypatch.setattr(api_main, "RUNS_DIR", tmp_path / "runs")
-    response = TestClient(api_main.app).get("/api/evaluation/compare", params={"run": run_id})
+    response = admin_client.get("/api/evaluation/compare", params={"run": run_id})
     assert response.status_code == 404
 
 
 def test_level_and_injury_only_count_users_they_apply_to(tmp_path):
     # STD-01: beginner, no limitation. STD-03: intermediate. CMP-01: intermediate, shoulder.
-    result = kpis(
-        tmp_path, {c: plan("Shoulders") for c in ("GD-STD-01", "GD-STD-03", "GD-CMP-01")}
-    )
+    result = kpis(tmp_path, {c: plan("Shoulders") for c in ("GD-STD-01", "GD-STD-03", "GD-CMP-01")})
     assert counts(result["level"]) == (1, 1)
     assert counts(result["injury"]) == (0, 1)

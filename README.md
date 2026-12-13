@@ -62,6 +62,24 @@ Los esquemas conservan los demás objetivos y modalidades (pérdida de grasa, ca
 4. Leer `docs/Documentation/Phase 1.md` y `docs/EVALUATION_PROTOCOL.md`.
 5. Consultar el estado y la correspondencia del backlog en `issues/phase-1/README.md`.
 
+## Usuarios y administradores
+
+La app pide iniciar sesión. Cualquiera puede crear una cuenta desde la app, siempre como
+usuario normal: genera rutinas y ve solo su propio calendario. Los administradores, además,
+pueden puntuar rutinas con el juez y abrir la comparación de modelos (`/metrics`).
+
+Los admins solo se crean desde la terminal, nunca desde la app:
+
+```bash
+uv run python -m auth.cli create-admin tu@email.com   # pide la contraseña
+uv run python -m auth.cli promote usuario@email.com   # convierte una cuenta en admin
+uv run python -m auth.cli demote usuario@email.com    # la devuelve a usuario normal
+```
+
+Las cuentas, las sesiones y las rutinas se guardan en `data/app/history.sqlite3`, que está en
+`.gitignore`. Se puede usar otro archivo con la variable `HISTORY_DB_PATH`. Las contraseñas se
+guardan con scrypt y las sesiones caducan a los 30 días.
+
 ## Modelo local
 
 El modelo concreto **no queda fijado todavía**. La tarea P1-05 seleccionará uno o más candidatos después de revisar RAM/VRAM, velocidad, capacidad en español, salida estructurada y licencia del repositorio/model card. Se registrarán el identificador y la revisión exactos. Ollama es el runtime candidato inicial, no un requisito irreversible.

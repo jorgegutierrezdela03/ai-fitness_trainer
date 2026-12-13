@@ -1,6 +1,6 @@
 import "./global.css";
 
-import { CalendarScreen, MetricsScreen, TrainerScreen } from "@fitevidence/ui";
+import { AuthGate, CalendarScreen, MetricsScreen, TrainerScreen } from "@fitevidence/ui";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
 import { useState } from "react";
@@ -15,7 +15,7 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
 export default function App() {
   const [screen, setScreen] = useState<"trainer" | "metrics" | "calendar">("trainer");
   return (
-    <>
+    <AuthGate apiBaseUrl={API_URL}>
       {screen === "metrics" ? (
         <MetricsScreen apiBaseUrl={API_URL} onBack={() => setScreen("trainer")} />
       ) : screen === "calendar" ? (
@@ -28,6 +28,6 @@ export default function App() {
         />
       )}
       <StatusBar style="light" />
-    </>
+    </AuthGate>
   );
 }

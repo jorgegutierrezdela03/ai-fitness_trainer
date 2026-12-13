@@ -21,7 +21,7 @@ En Fase 2 se añadirá contexto recuperado. Siempre que sea posible se mantendr�
 ## 3. Benchmark
 
 - Objetivo inicial: 40–50 casos sintéticos.
-- Propuesta de split: 30 development / 20 test.
+- Split: 30 development / 30 test, estratificado por categoría y tipo de respuesta esperada (`data/golden_dataset/splits.json`, generado con `python -m evaluation.splits`). Ver `docs/BASELINE_SELECTION.md`.
 - Development: utilizado para depurar prompts y código.
 - Test: no se usa para ajustar el prompt una vez congelado.
 - Cada caso contiene perfil, petición, condiciones esperadas y etiquetas de cobertura.

@@ -3,6 +3,10 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
+const AuthGate = dynamic(() => import("@fitevidence/ui").then((module) => module.AuthGate), {
+  ssr: false,
+});
+
 const MetricsScreen = dynamic(
   () => import("@fitevidence/ui").then((module) => module.MetricsScreen),
   { ssr: false },
@@ -10,5 +14,9 @@ const MetricsScreen = dynamic(
 
 export default function MetricsPage() {
   const router = useRouter();
-  return <MetricsScreen apiBaseUrl="" onBack={() => router.push("/")} />;
+  return (
+    <AuthGate apiBaseUrl="">
+      <MetricsScreen apiBaseUrl="" onBack={() => router.push("/")} />
+    </AuthGate>
+  );
 }

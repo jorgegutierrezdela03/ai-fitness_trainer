@@ -168,16 +168,65 @@ function describeError(status: number, body: unknown): string {
   return `Error ${status} de la API.`;
 }
 
+// Login token sent with every request. Set by AuthProvider; null when logged out.
+let authToken: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+export function setAuthToken(token: string | null, handleUnauthorized?: () => void): void {
+  authToken = token;
+  onUnauthorized = handleUnauthorized ?? null;
+}
+
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, { ...init, headers });
   } catch {
     throw new ApiError("No se puede conectar con la API. ¿Está arrancada en el puerto 8000?", 0);
   }
+  // An expired or revoked session sends the user back to the login screen.
+  if (response.status === 401 && authToken) onUnauthorized?.();
+  if (response.status === 204) return undefined as T;
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new ApiError(describeError(response.status, body), response.status);
   return body as T;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  role: "user" | "admin";
+}
+
+export interface LoginResponse {
+  token: string;
+  user: User;
+}
+
+export function login(baseUrl: string, email: string, password: string): Promise<LoginResponse> {
+  return request<LoginResponse>(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function register(baseUrl: string, email: string, password: string): Promise<LoginResponse> {
+  return request<LoginResponse>(`${baseUrl}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function fetchMe(baseUrl: string): Promise<User> {
+  return request<User>(`${baseUrl}/api/auth/me`);
+}
+
+export function logout(baseUrl: string): Promise<void> {
+  return request<void>(`${baseUrl}/api/auth/logout`, { method: "POST" });
 }
 
 export function fetchOptions(baseUrl: string): Promise<FormOptions> {

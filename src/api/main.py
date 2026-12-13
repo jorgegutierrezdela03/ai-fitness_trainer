@@ -1,12 +1,14 @@
 """HTTP API that exposes the baseline generator to the frontend."""
 
+import calendar
 import os
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -15,7 +17,8 @@ from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
 from evaluation.judge import JudgeConfig, JudgeEvaluation, judge_plan
 from evaluation.kpis import compare_runs, list_run_ids, load_run
 from evaluation.metrics import OutputEvaluation, evaluate_output
-from schemas.llm_response import LLMResponse
+from history.store import RoutineStore, db_path_from_env
+from schemas.llm_response import LLMResponse, PlanResponse
 from schemas.scope import ACTIVE_SCOPE
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import (
@@ -41,7 +44,7 @@ app.add_middleware(
     allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8081").split(
         ","
     ),
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Content-Type"],
 )
 
@@ -66,6 +69,8 @@ class SessionResponse(BaseModel):
     scope_violations: list[str]
     time_coherence: dict[str, Any] | None
     plan_checks: list[PlanCheck]
+    # Id in the routine history; only valid plans are stored.
+    routine_id: str | None = None
 
 
 def _plan_checks(evaluation: OutputEvaluation) -> list[PlanCheck]:
@@ -152,8 +157,15 @@ def options() -> dict[str, Any]:
     }
 
 
+def get_store() -> RoutineStore:
+    return RoutineStore(db_path_from_env())
+
+
+Store = Annotated[RoutineStore, Depends(get_store)]
+
+
 @app.post("/api/sessions", response_model=SessionResponse)
-def create_session(payload: SessionGenerationInput) -> SessionResponse:
+def create_session(payload: SessionGenerationInput, store: Store) -> SessionResponse:
     try:
         result = generate_session(payload)
     except OllamaUnavailableError as error:
@@ -161,6 +173,9 @@ def create_session(payload: SessionGenerationInput) -> SessionResponse:
 
     evaluation = evaluate_output(result.raw_output, session_input=payload)
     coherence = evaluation.time_coherence
+    routine_id = None
+    if isinstance(result.response, PlanResponse):
+        routine_id = store.add(payload, result.response.plan, result.model).id
     return SessionResponse(
         is_valid=result.is_valid,
         response=result.response,
@@ -172,6 +187,7 @@ def create_session(payload: SessionGenerationInput) -> SessionResponse:
         scope_violations=list(evaluation.scope_violations),
         time_coherence=coherence.__dict__ if coherence else None,
         plan_checks=_plan_checks(evaluation),
+        routine_id=routine_id,
     )
 
 
@@ -218,3 +234,74 @@ def judge_session(payload: JudgeRequest) -> JudgeResponse:
         raw_output=result.raw_output,
         metadata=result.metadata,
     )
+
+
+class RoutineSummary(BaseModel):
+    id: str
+    day: date
+    created_at: datetime
+    title: str
+    main_focus: str
+    estimated_duration_minutes: int
+    completed_at: datetime | None
+
+
+class RoutineDetail(RoutineSummary):
+    model: str
+    session_request: str
+    plan: TrainingPlanLLM
+
+
+class CompletionUpdate(BaseModel):
+    completed: bool
+
+
+def _summary_fields(routine: Any) -> dict[str, Any]:
+    return {
+        "id": routine.id,
+        "day": routine.day,
+        "created_at": routine.created_at,
+        "title": routine.plan.title,
+        "main_focus": routine.plan.main_focus,
+        "estimated_duration_minutes": routine.plan.estimated_duration_minutes,
+        "completed_at": routine.completed_at,
+    }
+
+
+def _detail(routine: Any) -> RoutineDetail:
+    return RoutineDetail(
+        **_summary_fields(routine),
+        model=routine.model,
+        session_request=routine.session_input.session_request,
+        plan=routine.plan,
+    )
+
+
+@app.get("/api/routines", response_model=list[RoutineSummary])
+def list_routines(
+    month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
+    store: Store,
+) -> list[RoutineSummary]:
+    """Routines of one month (YYYY-MM), oldest first."""
+    year, number = (int(part) for part in month.split("-"))
+    last_day = calendar.monthrange(year, number)[1]
+    routines = store.between(date(year, number, 1), date(year, number, last_day))
+    return [RoutineSummary(**_summary_fields(routine)) for routine in routines]
+
+
+@app.get("/api/routines/{routine_id}", response_model=RoutineDetail)
+def get_routine(routine_id: str, store: Store) -> RoutineDetail:
+    routine = store.get(routine_id)
+    if routine is None:
+        raise HTTPException(status_code=404, detail="Rutina no encontrada.")
+    return _detail(routine)
+
+
+@app.put("/api/routines/{routine_id}/completion", response_model=RoutineDetail)
+def set_routine_completion(
+    routine_id: str, update: CompletionUpdate, store: Store
+) -> RoutineDetail:
+    routine = store.set_completed(routine_id, update.completed)
+    if routine is None:
+        raise HTTPException(status_code=404, detail="Rutina no encontrada.")
+    return _detail(routine)

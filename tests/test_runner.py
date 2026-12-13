@@ -100,6 +100,8 @@ def test_generate_writes_config_limited_outputs_and_continues_after_failure(
             validation_errors=[],
             model=config.model,
             latency_seconds=0.25,
+            source="model",
+            rule_id=None,
         )
 
     monkeypatch.setattr(runner, "generate_session", fake_generate)
@@ -142,6 +144,8 @@ def test_generate_resume_skips_previously_saved_case_ids(tmp_path, sample_input,
             validation_errors=[],
             model=config.model,
             latency_seconds=0.1,
+            source="model",
+            rule_id=None,
         )
 
     monkeypatch.setattr(runner, "generate_session", fake_generate)

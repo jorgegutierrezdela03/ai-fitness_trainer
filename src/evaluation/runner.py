@@ -12,12 +12,15 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from baseline.configs import CANDIDATES
 from baseline.generator import (
     GenerationResult,
     OllamaConfig,
     OllamaUnavailableError,
     generate_session,
 )
+from baseline.prompt import prompt_sha256
+from baseline.safety_rules import RULES_VERSION
 from evaluation.judge import (
     JudgeConfig,
     JudgeEvaluation,
@@ -26,6 +29,7 @@ from evaluation.judge import (
     summarize_judgments,
 )
 from evaluation.metrics import OutputEvaluation, evaluate_output, summarize
+from evaluation.splits import DEFAULT_SPLITS, Split, load_split
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
 from schemas.user_profile import SessionGenerationInput
 
@@ -106,6 +110,20 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     )
 
 
+# A run can only be resumed with exactly the same generation settings.
+RESUME_KEYS = (
+    "dataset",
+    "model",
+    "temperature",
+    "seed",
+    "config_name",
+    "num_ctx",
+    "prompt_sha256",
+    "safety_rules",
+    "split",
+)
+
+
 def _ensure_generate_run(
     run_dir: Path,
     run_config: dict[str, Any],
@@ -121,7 +139,7 @@ def _ensure_generate_run(
         raise ValueError(f"Cannot resume without run_config.json in {run_dir}.")
     if resume and config_path.exists():
         existing = json.loads(config_path.read_text(encoding="utf-8"))
-        for key in ("dataset", "model", "temperature", "seed"):
+        for key in RESUME_KEYS:
             if existing.get(key) != run_config[key]:
                 raise ValueError(f"Cannot resume run with a different {key}.")
     elif not config_path.exists():
@@ -135,6 +153,9 @@ def generate_run(
     model: str | None = None,
     limit: int | None = None,
     resume: bool = False,
+    config_name: str | None = None,
+    split: Split | None = None,
+    splits_path: Path = DEFAULT_SPLITS,
 ) -> Path:
     if limit is not None and limit < 1:
         raise ValueError("--limit must be a positive integer.")
@@ -142,10 +163,18 @@ def generate_run(
         raise ValueError("--resume requires --run-id so the run can be identified.")
 
     cases = _load_dataset(dataset)
+    if split is not None:
+        selected = set(load_split(split, splits_path))
+        cases = [case for case in cases if case[0] in selected]
     if limit is not None:
         cases = cases[:limit]
 
-    config = OllamaConfig.from_env()
+    if config_name is not None:
+        if config_name not in CANDIDATES:
+            raise ValueError(f"Unknown config {config_name}; choose one of {sorted(CANDIDATES)}.")
+        config = replace(CANDIDATES[config_name], base_url=OllamaConfig.from_env().base_url)
+    else:
+        config = OllamaConfig.from_env()
     if model is not None:
         config = replace(config, model=model)
     selected_run_id = _safe_run_id(run_id or _generated_run_id(config.model))
@@ -157,6 +186,13 @@ def generate_run(
         "temperature": config.temperature,
         "seed": config.seed,
         "timeout_seconds": config.timeout_seconds,
+        "config_name": config_name,
+        "num_ctx": config.num_ctx,
+        "use_json_schema": config.use_json_schema,
+        "prompt_version": config.prompt_version,
+        "prompt_sha256": prompt_sha256(config.prompt_version),
+        "safety_rules": RULES_VERSION if config.safety_rules else None,
+        "split": split,
         "limit": limit,
         "created_at": datetime.now(UTC).isoformat(),
     }
@@ -184,6 +220,8 @@ def generate_run(
                 "metadata": {
                     "model": result.model,
                     "latency_seconds": result.latency_seconds,
+                    "source": result.source,
+                    "rule_id": result.rule_id,
                 },
                 "error": None,
             }
@@ -416,6 +454,10 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--model")
     generate_parser.add_argument("--limit", type=_positive_int)
     generate_parser.add_argument("--resume", action="store_true")
+    generate_parser.add_argument(
+        "--config", choices=sorted(CANDIDATES), help="Candidate configuration (baseline.configs)."
+    )
+    generate_parser.add_argument("--split", choices=("dev", "test"))
 
     evaluate_parser = subparsers.add_parser("evaluate", help="Evaluate a generation run.")
     evaluate_parser.add_argument("--run-dir", type=Path, required=True)
@@ -454,6 +496,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 model=args.model,
                 limit=args.limit,
                 resume=args.resume,
+                config_name=args.config,
+                split=args.split,
             )
             count = len(_read_jsonl(run_dir / "generations.jsonl"))
             print(f"Generated records: {count}. Run directory: {run_dir}")

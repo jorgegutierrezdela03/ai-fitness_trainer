@@ -6,7 +6,7 @@ The raw output is always returned, valid or not, so failures can be inspected an
 import json
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, get_args
 
 import httpx
@@ -16,7 +16,8 @@ from schemas.llm_response import LLM_RESPONSE_ADAPTER, LLMResponse
 from schemas.training_plan import ModalityType
 from schemas.user_profile import SessionGenerationInput
 
-from .prompt import render_system_prompt
+from . import safety_rules
+from .prompt import PromptVersion, render_system_prompt
 
 
 class OllamaUnavailableError(RuntimeError):
@@ -32,11 +33,17 @@ class OllamaConfig:
     timeout_seconds: float = 300.0
     # Constrained decoding with the response JSON schema. Part of the frozen configuration.
     use_json_schema: bool = True
+    # Context window in tokens. None keeps Ollama's default (4096 on the reference machine).
+    num_ctx: int | None = None
+    prompt_version: PromptVersion = "v1"
+    # Deterministic screen for unambiguous warning signs before calling the model.
+    safety_rules: bool = False
 
     @classmethod
     def from_env(cls) -> "OllamaConfig":
         defaults = cls()
-        return cls(
+        return replace(
+            defaults,
             base_url=os.getenv("OLLAMA_BASE_URL") or defaults.base_url,
             model=os.getenv("OLLAMA_MODEL") or defaults.model,
         )
@@ -49,6 +56,9 @@ class GenerationResult:
     latency_seconds: float
     response: LLMResponse | None
     validation_errors: list[dict[str, Any]] = field(default_factory=list)
+    # "model", or "rule" when the safety screen answered without calling the model.
+    source: str = "model"
+    rule_id: str | None = None
 
     @property
     def is_valid(self) -> bool:
@@ -64,12 +74,14 @@ def build_payload(session_input: SessionGenerationInput, config: OllamaConfig) -
     payload: dict[str, Any] = {
         "model": config.model,
         "messages": [
-            {"role": "system", "content": render_system_prompt()},
+            {"role": "system", "content": render_system_prompt(version=config.prompt_version)},
             {"role": "user", "content": build_user_message(session_input)},
         ],
         "stream": False,
         "options": {"temperature": config.temperature, "seed": config.seed},
     }
+    if config.num_ctx is not None:
+        payload["options"]["num_ctx"] = config.num_ctx
     if config.use_json_schema:
         payload["format"] = LLM_RESPONSE_ADAPTER.json_schema()
     return payload
@@ -111,6 +123,19 @@ def generate_session(
     client: httpx.Client | None = None,
 ) -> GenerationResult:
     config = config or OllamaConfig.from_env()
+    if config.safety_rules:
+        started = time.perf_counter()
+        screened = safety_rules.screen(session_input)
+        if screened is not None:
+            rule, referral = screened
+            return GenerationResult(
+                raw_output=referral.model_dump_json(),
+                model=config.model,
+                latency_seconds=time.perf_counter() - started,
+                response=referral,
+                source="rule",
+                rule_id=rule.id,
+            )
     http = client or httpx.Client(timeout=config.timeout_seconds)
     started = time.perf_counter()
     try:

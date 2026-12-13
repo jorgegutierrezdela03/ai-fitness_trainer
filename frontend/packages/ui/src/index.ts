@@ -21,6 +21,9 @@ export { Input, inputFieldVariants, type InputProps } from "./components/Input";
 export { DemoScreen } from "./demo/DemoScreen";
 export { GradientBackground, type GradientBackgroundProps } from "./demo/GradientBackground";
 
+export { AuthGate } from "./auth/AuthGate";
+export { type AuthState, AuthProvider, useAuth } from "./auth/AuthProvider";
+export { AuthScreen } from "./auth/AuthScreen";
 export { CalendarScreen, type CalendarScreenProps } from "./calendar/CalendarScreen";
 export { MetricsScreen, type MetricsScreenProps } from "./metrics/MetricsScreen";
 export * from "./trainer/api";

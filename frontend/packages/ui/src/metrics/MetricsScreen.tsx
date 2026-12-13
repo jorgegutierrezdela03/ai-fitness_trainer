@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
+import { useAuth } from "../auth/AuthProvider";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { GlassCard } from "../components/GlassCard";
@@ -260,7 +261,26 @@ export interface MetricsScreenProps {
 }
 
 /** Compares up to four evaluation runs. There is no global score, by protocol. */
-export function MetricsScreen({ apiBaseUrl, onBack }: MetricsScreenProps) {
+export function MetricsScreen(props: MetricsScreenProps) {
+  const { isAdmin } = useAuth();
+  if (!isAdmin) {
+    return (
+      <GlassProvider>
+        <View className="flex-1 items-center justify-center gap-4 bg-abyss-950 px-5 web:min-h-screen">
+          <Text className="text-lg font-semibold text-white">Solo para administradores</Text>
+          {props.onBack ? (
+            <Button variant="ghost" size="sm" onPress={props.onBack}>
+              ← Generar sesión
+            </Button>
+          ) : null}
+        </View>
+      </GlassProvider>
+    );
+  }
+  return <AdminMetrics {...props} />;
+}
+
+function AdminMetrics({ apiBaseUrl, onBack }: MetricsScreenProps) {
   const [runs, setRuns] = useState<RunListItem[] | null>(null);
   // Fixed slots, so a run keeps its colour when another one is removed.
   const [slots, setSlots] = useState<(string | null)[]>(SERIES.map(() => null));

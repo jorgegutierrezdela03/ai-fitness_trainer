@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
+import { useAuth } from "../auth/AuthProvider";
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -75,6 +76,7 @@ export interface TrainerScreenProps {
 }
 
 export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: TrainerScreenProps) {
+  const { user, isAdmin, logout } = useAuth();
   const [options, setOptions] = useState<FormOptions | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -217,6 +219,16 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
             <Text className="text-base text-slate-600 dark:text-slate-300">
               Completa tu perfil y describe qué quieres entrenar hoy.
             </Text>
+            {user ? (
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Text className="text-xs text-slate-600 dark:text-slate-300">
+                  {`${user.email}${isAdmin ? " · Admin" : ""}`}
+                </Text>
+                <Button variant="ghost" size="sm" onPress={() => void logout()}>
+                  Cerrar sesión
+                </Button>
+              </View>
+            ) : null}
             {onOpenMetrics || onOpenCalendar ? (
               <View className="flex-row flex-wrap">
                 {onOpenCalendar ? (
@@ -224,7 +236,7 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
                     Calendario →
                   </Button>
                 ) : null}
-                {onOpenMetrics ? (
+                {onOpenMetrics && isAdmin ? (
                   <Button variant="ghost" size="sm" onPress={onOpenMetrics}>
                     Comparar modelos →
                   </Button>
@@ -434,13 +446,14 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
                       : undefined
                   }
                   onJudge={
-                    resultInput && health?.judge_model_available !== false
+                    // The judge is an evaluation tool for the team, so only admins see it.
+                    isAdmin && resultInput && health?.judge_model_available !== false
                       ? (plan) => judgePlan(apiBaseUrl, resultInput, plan)
                       : undefined
                   }
                 />
               ) : null}
-              {result?.response?.response_type === "plan" && health && !health.judge_model_available ? (
+              {isAdmin && result?.response?.response_type === "plan" && health && !health.judge_model_available ? (
                 <Text className="text-center text-xs text-amber-700 dark:text-amber-300">
                   {`El juez ${health.judge_model} no está descargado. Ejecuta \`ollama pull ${health.judge_model}\`.`}
                 </Text>

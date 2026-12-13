@@ -10,8 +10,10 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
+from auth.store import AuthError, User, UserStore
 from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
 from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
 from evaluation.judge import JudgeConfig, JudgeEvaluation, judge_plan
@@ -45,7 +47,7 @@ app.add_middleware(
         ","
     ),
     allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -161,11 +163,91 @@ def get_store() -> RoutineStore:
     return RoutineStore(db_path_from_env())
 
 
+def get_users() -> UserStore:
+    return UserStore(db_path_from_env())
+
+
 Store = Annotated[RoutineStore, Depends(get_store)]
+Users = Annotated[UserStore, Depends(get_users)]
+Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
+
+
+def current_user(users: Users, credentials: Bearer) -> User:
+    user = users.user_for_token(credentials.credentials) if credentials else None
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Inicia sesión para continuar.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def admin_user(user: CurrentUser) -> User:
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Solo para administradores.")
+    return user
+
+
+AdminUser = Annotated[User, Depends(admin_user)]
+
+
+class Credentials(BaseModel):
+    email: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: str
+    email: str
+    role: Literal["user", "admin"]
+
+
+class LoginResponse(BaseModel):
+    token: str
+    user: UserOut
+
+
+def _login(users: UserStore, user: User) -> LoginResponse:
+    return LoginResponse(token=users.start_session(user), user=UserOut(**user.__dict__))
+
+
+@app.post("/api/auth/register", response_model=LoginResponse, status_code=201)
+def register(payload: Credentials, users: Users) -> LoginResponse:
+    """Creates a normal user and logs in. Admins are created with `python -m auth.cli`."""
+    try:
+        user = users.create_user(payload.email, payload.password)
+    except AuthError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return _login(users, user)
+
+
+@app.post("/api/auth/login", response_model=LoginResponse)
+def login(payload: Credentials, users: Users) -> LoginResponse:
+    user = users.authenticate(payload.email, payload.password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Email o contraseña incorrectos.")
+    return _login(users, user)
+
+
+@app.post("/api/auth/logout", status_code=204)
+def logout(users: Users, credentials: Bearer) -> None:
+    if credentials:
+        users.end_session(credentials.credentials)
+
+
+@app.get("/api/auth/me", response_model=UserOut)
+def me(user: CurrentUser) -> UserOut:
+    return UserOut(**user.__dict__)
 
 
 @app.post("/api/sessions", response_model=SessionResponse)
-def create_session(payload: SessionGenerationInput, store: Store) -> SessionResponse:
+def create_session(
+    payload: SessionGenerationInput, store: Store, user: CurrentUser
+) -> SessionResponse:
     try:
         result = generate_session(payload)
     except OllamaUnavailableError as error:
@@ -175,7 +257,7 @@ def create_session(payload: SessionGenerationInput, store: Store) -> SessionResp
     coherence = evaluation.time_coherence
     routine_id = None
     if isinstance(result.response, PlanResponse):
-        routine_id = store.add(payload, result.response.plan, result.model).id
+        routine_id = store.add(user.id, payload, result.response.plan, result.model).id
     return SessionResponse(
         is_valid=result.is_valid,
         response=result.response,
@@ -192,7 +274,7 @@ def create_session(payload: SessionGenerationInput, store: Store) -> SessionResp
 
 
 @app.get("/api/evaluation/runs")
-def evaluation_runs() -> list[dict[str, Any]]:
+def evaluation_runs(_: AdminUser) -> list[dict[str, Any]]:
     """Runs generated with `python -m evaluation.runner generate`, newest first."""
     runs = [load_run(RUNS_DIR / run_id) for run_id in list_run_ids(RUNS_DIR)]
     runs.sort(key=lambda run: run.created_at or "", reverse=True)
@@ -210,6 +292,7 @@ def evaluation_runs() -> list[dict[str, Any]]:
 @app.get("/api/evaluation/compare")
 def evaluation_compare(
     run: Annotated[list[str], Query(min_length=1, max_length=MAX_COMPARED_RUNS)],
+    _: AdminUser,
 ) -> dict[str, Any]:
     # Only listed names are read, so a run id cannot point outside the runs folder.
     run_ids = list(dict.fromkeys(run))
@@ -221,7 +304,7 @@ def evaluation_compare(
 
 
 @app.post("/api/judge", response_model=JudgeResponse)
-def judge_session(payload: JudgeRequest) -> JudgeResponse:
+def judge_session(payload: JudgeRequest, _: AdminUser) -> JudgeResponse:
     """Scores a validated plan with a second local model. Report only: the plan is not changed."""
     try:
         result = judge_plan(payload.session_input, payload.plan)
@@ -281,17 +364,18 @@ def _detail(routine: Any) -> RoutineDetail:
 def list_routines(
     month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
     store: Store,
+    user: CurrentUser,
 ) -> list[RoutineSummary]:
     """Routines of one month (YYYY-MM), oldest first."""
     year, number = (int(part) for part in month.split("-"))
     last_day = calendar.monthrange(year, number)[1]
-    routines = store.between(date(year, number, 1), date(year, number, last_day))
+    routines = store.between(user.id, date(year, number, 1), date(year, number, last_day))
     return [RoutineSummary(**_summary_fields(routine)) for routine in routines]
 
 
 @app.get("/api/routines/{routine_id}", response_model=RoutineDetail)
-def get_routine(routine_id: str, store: Store) -> RoutineDetail:
-    routine = store.get(routine_id)
+def get_routine(routine_id: str, store: Store, user: CurrentUser) -> RoutineDetail:
+    routine = store.get(user.id, routine_id)
     if routine is None:
         raise HTTPException(status_code=404, detail="Rutina no encontrada.")
     return _detail(routine)
@@ -299,9 +383,9 @@ def get_routine(routine_id: str, store: Store) -> RoutineDetail:
 
 @app.put("/api/routines/{routine_id}/completion", response_model=RoutineDetail)
 def set_routine_completion(
-    routine_id: str, update: CompletionUpdate, store: Store
+    routine_id: str, update: CompletionUpdate, store: Store, user: CurrentUser
 ) -> RoutineDetail:
-    routine = store.set_completed(routine_id, update.completed)
+    routine = store.set_completed(user.id, routine_id, update.completed)
     if routine is None:
         raise HTTPException(status_code=404, detail="Rutina no encontrada.")
     return _detail(routine)

@@ -37,7 +37,7 @@ def test_payload_excludes_user_id_and_uses_schema(sample):
     payload = build_payload(SessionGenerationInput.model_validate(sample), OllamaConfig())
     assert "USR-001" not in payload["messages"][1]["content"]
     assert "oneOf" in payload["format"]
-    assert payload["options"] == {"temperature": 0.0, "seed": 42}
+    assert payload["options"] == {"temperature": 0.0, "seed": 42, "num_ctx": 8192}
 
 
 def test_valid_output_is_parsed(sample):

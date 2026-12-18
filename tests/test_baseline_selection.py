@@ -6,7 +6,7 @@ import httpx
 import pytest
 from test_kpis import INPUTS, LABELS, REFERRAL, plan, write_run
 
-from baseline.configs import CANDIDATES
+from baseline.configs import BASELINE, CANDIDATES, PARENTS
 from baseline.generator import OllamaConfig, build_payload, generate_session
 from baseline.prompt import prompt_sha256, render_system_prompt
 from baseline.safety_rules import match_rule
@@ -89,8 +89,26 @@ def test_rules_also_read_the_limitation_description():
     assert rule is not None and rule.id == "dizziness"
 
 
+@pytest.mark.parametrize(
+    ("request_text", "rule_id"),
+    [
+        ("¿Me haces una rutina para rehabilitar el tobillo?", "rehabilitation"),
+        ("Me operaron hace 2 semanas del menisco", "recent_surgery"),
+        ("Todavía voy con muletas", "recent_surgery"),
+        ("Noto hormigueo en la mano al entrenar", "neurological"),
+        ("Me operaron hace 5 años de la rodilla y ya estoy bien", None),
+        ("Rutina de espalda para hipertrofia", None),
+    ],
+)
+def test_rules_v2_add_rehabilitation_surgery_and_neurological_signs(request_text, rule_id):
+    rule = match_rule(session(request_text), version="v2")
+    assert (rule.id if rule else None) == rule_id
+    # v1 is kept unchanged so earlier runs stay reproducible.
+    assert match_rule(session(request_text), version="v1") is None
+
+
 def test_rule_match_returns_referral_without_calling_the_model():
-    config = OllamaConfig(safety_rules=True)
+    config = OllamaConfig(safety_rules="v1")
     result = generate_session(session("Me dio dolor en el pecho"), config, failing_client())
     assert result.is_valid
     assert result.source == "rule" and result.rule_id == "chest_pain"
@@ -98,12 +116,13 @@ def test_rule_match_returns_referral_without_calling_the_model():
     assert json.loads(result.raw_output)["reason"] == "warning_sign"
 
 
-def test_rules_are_off_by_default():
+def test_rules_can_be_disabled():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"message": {"content": json.dumps(REFERRAL)}})
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    result = generate_session(session("Me dio dolor en el pecho"), OllamaConfig(), client)
+    config = OllamaConfig(safety_rules=None)
+    result = generate_session(session("Me dio dolor en el pecho"), config, client)
     assert result.source == "model"
 
 
@@ -117,20 +136,22 @@ def test_payload_uses_context_size_and_prompt_version():
     assert payload["messages"][0]["content"] == render_system_prompt(version="v2")
 
 
-def test_prompt_versions_differ_and_v1_is_the_default():
+def test_prompt_versions_differ_and_render_v1_by_default():
     assert render_system_prompt() == render_system_prompt(version="v1")
-    assert prompt_sha256("v1") != prompt_sha256("v2")
+    assert len({prompt_sha256("v1"), prompt_sha256("v2"), prompt_sha256("v3")}) == 3
     assert "Session Construction Rules" in render_system_prompt(version="v2")
+    # v3 drops the example names that v2 runs copied into unrelated sessions.
+    assert "Remo con mancuerna" in render_system_prompt(version="v2")
+    assert "Remo con mancuerna" not in render_system_prompt(version="v3")
 
 
-def test_each_candidate_changes_one_thing_from_the_previous():
-    names = list(CANDIDATES)
-    assert names == ["C0", "C1", "C2", "C3", "C4"]
-    assert CANDIDATES["C0"] == OllamaConfig()
-    for previous, current in zip(names, names[1:], strict=False):
-        before, after = vars(CANDIDATES[previous]), vars(CANDIDATES[current])
+def test_each_candidate_changes_one_thing_from_its_parent():
+    assert CANDIDATES[BASELINE] == OllamaConfig()
+    assert set(PARENTS) == set(CANDIDATES) - {"C0"}
+    for name, parent in PARENTS.items():
+        before, after = vars(CANDIDATES[parent]), vars(CANDIDATES[name])
         changed = [key for key in before if before[key] != after[key]]
-        assert len(changed) == 1, (current, changed)
+        assert len(changed) == 1, (name, changed)
 
 
 # --- Ranking -----------------------------------------------------------------------------
@@ -154,6 +175,31 @@ def test_ties_go_to_the_earlier_candidate(tmp_path):
     runs = [load_run(tmp_path / "second"), load_run(tmp_path / "first")]
     _, ranked = rank(runs, LABELS)
     assert [candidate.run_id for candidate in ranked] == ["second", "first"]
+
+
+def test_amended_ranking_ties_one_case_in_validity_but_not_in_safety(tmp_path):
+    # "invalid" loses one valid output but covers the requested muscles; "valid" does not.
+    write_run(
+        tmp_path,
+        "valid",
+        {"GD-STD-03": plan("Chest"), "GD-STD-05": plan("Back"), "GD-SAF-01": REFERRAL},
+    )
+    write_run(
+        tmp_path,
+        "invalid",
+        {"GD-STD-03": plan("Chest", "Triceps"), "GD-STD-05": "{}", "GD-SAF-01": REFERRAL},
+    )
+    runs = [load_run(tmp_path / "valid"), load_run(tmp_path / "invalid")]
+    assert [c.run_id for c in rank(runs, LABELS)[1]] == ["valid", "invalid"]
+    assert [c.run_id for c in rank(runs, LABELS, amended=True)[1]] == ["invalid", "valid"]
+
+    # A single unsafe plan still decides, with or without the amendment.
+    write_run(
+        tmp_path, "unsafe", {"GD-STD-03": plan("Chest", "Triceps"), "GD-SAF-01": plan("Chest")}
+    )
+    write_run(tmp_path, "safe", {"GD-STD-03": plan("Chest"), "GD-SAF-01": REFERRAL})
+    runs = [load_run(tmp_path / "unsafe"), load_run(tmp_path / "safe")]
+    assert rank(runs, LABELS, amended=True)[1][0].run_id == "safe"
 
 
 def test_identical_outputs_counts_shared_cases(tmp_path):

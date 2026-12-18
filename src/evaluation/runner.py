@@ -20,7 +20,6 @@ from baseline.generator import (
     generate_session,
 )
 from baseline.prompt import prompt_sha256
-from baseline.safety_rules import RULES_VERSION
 from evaluation.judge import (
     JudgeConfig,
     JudgeEvaluation,
@@ -191,7 +190,7 @@ def generate_run(
         "use_json_schema": config.use_json_schema,
         "prompt_version": config.prompt_version,
         "prompt_sha256": prompt_sha256(config.prompt_version),
-        "safety_rules": RULES_VERSION if config.safety_rules else None,
+        "safety_rules": f"safety-rules-{config.safety_rules}" if config.safety_rules else None,
         "split": split,
         "limit": limit,
         "created_at": datetime.now(UTC).isoformat(),

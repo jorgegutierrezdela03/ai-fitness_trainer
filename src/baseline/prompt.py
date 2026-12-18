@@ -7,10 +7,11 @@ from typing import Literal
 from schemas.scope import ACTIVE_SCOPE, TrainingScope
 
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
-PromptVersion = Literal["v1", "v2"]
+PromptVersion = Literal["v1", "v2", "v3"]
 PROMPT_FILES: dict[str, Path] = {
     "v1": PROMPTS_DIR / "base_system_prompt.md",
     "v2": PROMPTS_DIR / "base_system_prompt_v2.md",
+    "v3": PROMPTS_DIR / "base_system_prompt_v3.md",
 }
 PROMPT_PATH = PROMPT_FILES["v1"]
 SCOPE_PLACEHOLDER = "{{ACTIVE_SCOPE}}"

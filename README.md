@@ -8,6 +8,8 @@ Este repositorio contiene el código, la documentación experimental y la planif
 
 Construir una línea base reproducible que reciba un perfil de usuario y una petición en lenguaje natural y genere una sesión de entrenamiento estructurada. Antes de añadir RAG, se definirá cómo medir la calidad de la salida y se ejecutará el mismo conjunto de casos con una configuración de modelo y prompt congelada.
 
+La configuración congelada del baseline A (`qwen2.5:7b`, prompt v3, reglas de seguridad v2, contexto 8192) y cómo se eligió están en [`docs/BASELINE_SELECTION.md`](docs/BASELINE_SELECTION.md).
+
 > El baseline no recibe papers, fragmentos científicos recuperados, búsquedas web ni una base de conocimiento externa. El conocimiento paramétrico del propio modelo no puede eliminarse; por eso lo denominamos **LLM sin recuperación científica**.
 
 ## Alcance inicial

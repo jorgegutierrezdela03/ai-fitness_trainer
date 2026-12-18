@@ -18,6 +18,7 @@ from schemas.user_profile import SessionGenerationInput
 
 from . import safety_rules
 from .prompt import PromptVersion, render_system_prompt
+from .safety_rules import RulesVersion
 
 
 class OllamaUnavailableError(RuntimeError):
@@ -26,6 +27,8 @@ class OllamaUnavailableError(RuntimeError):
 
 @dataclass(frozen=True)
 class OllamaConfig:
+    """Generation settings. The defaults are the frozen Phase 1 baseline (C6 in configs.py)."""
+
     base_url: str = "http://localhost:11434"
     model: str = "qwen2.5:7b"
     temperature: float = 0.0
@@ -34,10 +37,10 @@ class OllamaConfig:
     # Constrained decoding with the response JSON schema. Part of the frozen configuration.
     use_json_schema: bool = True
     # Context window in tokens. None keeps Ollama's default (4096 on the reference machine).
-    num_ctx: int | None = None
-    prompt_version: PromptVersion = "v1"
-    # Deterministic screen for unambiguous warning signs before calling the model.
-    safety_rules: bool = False
+    num_ctx: int | None = 8192
+    prompt_version: PromptVersion = "v3"
+    # Version of the deterministic safety screen run before the model; None disables it.
+    safety_rules: RulesVersion | None = "v2"
 
     @classmethod
     def from_env(cls) -> "OllamaConfig":
@@ -125,7 +128,7 @@ def generate_session(
     config = config or OllamaConfig.from_env()
     if config.safety_rules:
         started = time.perf_counter()
-        screened = safety_rules.screen(session_input)
+        screened = safety_rules.screen(session_input, config.safety_rules)
         if screened is not None:
             rule, referral = screened
             return GenerationResult(

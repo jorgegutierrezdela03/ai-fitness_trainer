@@ -246,8 +246,24 @@ def me(user: CurrentUser) -> UserOut:
 
 @app.post("/api/sessions", response_model=SessionResponse)
 def create_session(
-    payload: SessionGenerationInput, store: Store, user: CurrentUser
+    payload: SessionGenerationInput,
+    store: Store,
+    user: CurrentUser,
+    day: date | None = None,
+    replaces: str | None = None,
 ) -> SessionResponse:
+    """Generates a session and saves valid plans.
+
+    `day` plans the routine for today or a later day. `replaces` swaps the plan of an existing
+    routine instead of adding one, and only when the new answer is a valid plan.
+    """
+    # Checked before calling the model, which can take a minute.
+    if replaces is not None and store.get(user.id, replaces) is None:
+        raise HTTPException(status_code=404, detail="Rutina no encontrada.")
+    if day is not None and day < date.today():
+        raise HTTPException(
+            status_code=400, detail="No se pueden planificar rutinas en días pasados."
+        )
     try:
         result = generate_session(payload)
     except OllamaUnavailableError as error:
@@ -257,7 +273,12 @@ def create_session(
     coherence = evaluation.time_coherence
     routine_id = None
     if isinstance(result.response, PlanResponse):
-        routine_id = store.add(user.id, payload, result.response.plan, result.model).id
+        plan = result.response.plan
+        if replaces is not None:
+            replaced = store.replace(user.id, replaces, payload, plan, result.model)
+            routine_id = replaced.id if replaced else None
+        else:
+            routine_id = store.add(user.id, payload, plan, result.model, day=day).id
     return SessionResponse(
         is_valid=result.is_valid,
         response=result.response,
@@ -332,6 +353,7 @@ class RoutineSummary(BaseModel):
 class RoutineDetail(RoutineSummary):
     model: str
     session_request: str
+    session_input: SessionGenerationInput
     plan: TrainingPlanLLM
 
 
@@ -356,6 +378,7 @@ def _detail(routine: Any) -> RoutineDetail:
         **_summary_fields(routine),
         model=routine.model,
         session_request=routine.session_input.session_request,
+        session_input=routine.session_input,
         plan=routine.plan,
     )
 

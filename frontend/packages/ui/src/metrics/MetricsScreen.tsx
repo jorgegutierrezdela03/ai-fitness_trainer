@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
+import { AccountLine } from "../auth/AccountLine";
 import { useAuth } from "../auth/AuthProvider";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { GlassCard } from "../components/GlassCard";
-import { GradientBackground } from "../demo/GradientBackground";
-import { GlassBackdrop, GlassProvider } from "../glass/GlassProvider";
+import { Notice, StatusText } from "../components/Notice";
+import { Screen, ScreenHeader } from "../components/Screen";
+import { CodeBlock, Label, Muted, SectionTitle } from "../components/Typography";
 import {
   fetchComparison,
   fetchRuns,
@@ -84,10 +86,6 @@ function findKpi(run: RunSummary, id: string): Kpi | undefined {
   return run.kpis.find((kpi) => kpi.id === id);
 }
 
-function Muted({ children }: { children: string }) {
-  return <Text className="text-xs leading-4 text-slate-600 dark:text-slate-300">{children}</Text>;
-}
-
 function Swatch({ color }: { color: string }) {
   return <View style={{ backgroundColor: color }} className="h-3 w-3 rounded-sm" />;
 }
@@ -148,15 +146,13 @@ function LevelSection({ level, series }: { level: (typeof LEVELS)[number]; serie
     <GlassCard>
       <View className="gap-5">
         <View className="gap-1">
-          <Text className="text-lg font-semibold text-slate-900 dark:text-white">{level.title}</Text>
+          <SectionTitle>{level.title}</SectionTitle>
           <Muted>{level.hint}</Muted>
         </View>
         {rows.map((row) => (
           <View key={row.id} className="gap-1.5">
             <View className="flex-row flex-wrap justify-between gap-x-3">
-              <Text className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                {KPI_TITLES[row.id] ?? row.id}
-              </Text>
+              <Label>{KPI_TITLES[row.id] ?? row.id}</Label>
               <Muted>{row.higher_is_better ? "↑ más es mejor" : "↓ menos es mejor"}</Muted>
             </View>
             {series.map(({ run, color }) => {
@@ -185,22 +181,22 @@ function JudgeSection({ series, differentJudges }: { series: Series[]; different
     <GlassCard>
       <View className="gap-5">
         <View className="gap-1">
-          <Text className="text-lg font-semibold text-slate-900 dark:text-white">Juez LLM (0–5)</Text>
+          <SectionTitle>Juez LLM (0–5)</SectionTitle>
           <Muted>
             {judged
               ? "Media de los planes puntuados. Es la opinión de otro modelo, sin validar frente a una persona experta."
               : "Sin puntuaciones todavía. Aparecen al ejecutar «evaluate» con el juez."}
           </Muted>
           {differentJudges ? (
-            <Text className="text-xs text-amber-700 dark:text-amber-300">
-              ⚠ Estas ejecuciones usaron jueces distintos: sus notas no son comparables.
-            </Text>
+            <StatusText tone="warning" size="xs">
+              Estas ejecuciones usaron jueces distintos: sus notas no son comparables.
+            </StatusText>
           ) : null}
         </View>
         {judged
           ? Object.entries(JUDGE_TITLES).map(([id, title]) => (
               <View key={id} className="gap-1.5">
-                <Text className="text-sm font-medium text-slate-800 dark:text-slate-100">{title}</Text>
+                <Label>{title}</Label>
                 {series.map(({ run, color }) => {
                   const score = run.judge?.scores[id];
                   return (
@@ -248,7 +244,9 @@ function Legend({ series, commonCases }: { series: Series[]; commonCases: number
         ))}
         <Muted>{`Comparación sobre ${commonCases} casos comunes.`}</Muted>
         {warnings.map((text) => (
-          <Text key={text} className="text-xs text-amber-700 dark:text-amber-300">{`⚠ ${text}`}</Text>
+          <StatusText key={text} tone="warning" size="xs">
+            {text}
+          </StatusText>
         ))}
       </View>
     </GlassCard>
@@ -265,16 +263,19 @@ export function MetricsScreen(props: MetricsScreenProps) {
   const { isAdmin } = useAuth();
   if (!isAdmin) {
     return (
-      <GlassProvider>
-        <View className="flex-1 items-center justify-center gap-4 bg-abyss-950 px-5 web:min-h-screen">
-          <Text className="text-lg font-semibold text-white">Solo para administradores</Text>
-          {props.onBack ? (
-            <Button variant="ghost" size="sm" onPress={props.onBack}>
-              ← Generar sesión
-            </Button>
-          ) : null}
-        </View>
-      </GlassProvider>
+      <Screen centered width="narrow">
+        <GlassCard className="w-full">
+          <View className="items-center gap-3">
+            <SectionTitle>Solo para administradores</SectionTitle>
+            <Muted className="text-center">Pide acceso a una cuenta con rol de administrador.</Muted>
+            {props.onBack ? (
+              <Button variant="ghost" size="sm" onPress={props.onBack}>
+                ← Calendario
+              </Button>
+            ) : null}
+          </View>
+        </GlassCard>
+      </Screen>
     );
   }
   return <AdminMetrics {...props} />;
@@ -346,109 +347,88 @@ function AdminMetrics({ apiBaseUrl, onBack }: MetricsScreenProps) {
   });
 
   return (
-    <GlassProvider>
-      <View className="flex-1 overflow-hidden bg-abyss-950 web:min-h-screen">
-        <GlassBackdrop>
-          <GradientBackground animated={false} />
-        </GlassBackdrop>
-        <ScrollView
-          className="flex-1"
-          contentContainerClassName="mx-auto w-full max-w-4xl gap-5 px-5 pb-20 pt-16"
-        >
-          <View className="gap-2">
-            <Text className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Efectividad de los modelos
-            </Text>
-            <Text className="text-base text-slate-600 dark:text-slate-300">
-              Resultados sobre el golden dataset. Elige hasta cuatro ejecuciones para compararlas.
-            </Text>
-            <View className="flex-row gap-2">
-              {onBack ? (
-                <Button variant="ghost" size="sm" onPress={onBack}>
-                  ← Generar sesión
-                </Button>
-              ) : null}
-              <Button variant="ghost" size="sm" onPress={() => setReloadKey((key) => key + 1)}>
-                Actualizar
+    <Screen width="wide">
+      <ScreenHeader
+        eyebrow="Solo administradores"
+        title="Efectividad de los modelos"
+        subtitle="Resultados sobre el golden dataset. Elige hasta cuatro ejecuciones para compararlas."
+        actions={
+          <>
+            {onBack ? (
+              <Button variant="ghost" size="sm" onPress={onBack}>
+                ← Calendario
               </Button>
-            </View>
+            ) : null}
+            <Button variant="ghost" size="sm" onPress={() => setReloadKey((key) => key + 1)}>
+              Actualizar
+            </Button>
+          </>
+        }
+      >
+        <AccountLine />
+      </ScreenHeader>
+
+      {error ? <Notice tone="error">{error}</Notice> : null}
+
+      {runs?.length === 0 ? (
+        <GlassCard>
+          <View className="gap-2">
+            <SectionTitle>Todavía no hay ejecuciones</SectionTitle>
+            <Muted>Genera una por modelo desde la raíz del proyecto:</Muted>
+            <CodeBlock>uv run python -m evaluation.runner generate --model qwen2.5:7b</CodeBlock>
           </View>
+        </GlassCard>
+      ) : null}
 
-          {error ? (
-            <GlassCard>
-              <Text className="text-sm text-rose-600 dark:text-rose-300">{error}</Text>
-            </GlassCard>
-          ) : null}
-
-          {runs?.length === 0 ? (
-            <GlassCard>
-              <View className="gap-2">
-                <Text className="text-lg font-semibold text-slate-900 dark:text-white">
-                  Todavía no hay ejecuciones
-                </Text>
-                <Muted>Genera una por modelo desde la raíz del proyecto:</Muted>
-                <Text selectable className="text-sm text-slate-900 dark:text-white">
-                  uv run python -m evaluation.runner generate --model qwen2.5:7b
-                </Text>
-              </View>
-            </GlassCard>
-          ) : null}
-
-          <View className="flex-row flex-wrap gap-2">
-            {(runs ?? []).map((run) => {
-              const selected = slots.includes(run.run_id);
-              return (
-                <Chip
-                  key={run.run_id}
-                  label={`${run.model} · ${run.run_id} · ${run.total_cases} casos`}
-                  selected={selected}
-                  disabled={!selected && !slots.includes(null)}
-                  onPress={() => toggleRun(run.run_id)}
-                />
-              );
-            })}
-          </View>
-
-          {comparison && comparison.common_cases === 0 ? (
-            <GlassCard>
-              <Text className="text-sm text-amber-700 dark:text-amber-300">
-                ⚠ Estas ejecuciones no comparten ningún caso, así que no se pueden comparar.
-              </Text>
-            </GlassCard>
-          ) : null}
-
-          {comparison && comparison.common_cases > 0 && series.length > 0 ? (
-            <View className="gap-5">
-              <Legend series={series} commonCases={comparison.common_cases} />
-              <View className="flex-row flex-wrap gap-3">
-                {HEADLINES.map((id) => (
-                  <Headline
-                    key={id}
-                    title={KPI_TITLES[id] ?? id}
-                    series={series}
-                    read={(run) => {
-                      const kpi = findKpi(run, id);
-                      return [percent(kpi?.value ?? null), kpi ? `${kpi.numerator}/${kpi.denominator}` : ""];
-                    }}
-                  />
-                ))}
-                <Headline
-                  title="Latencia mediana"
-                  series={series}
-                  read={(run) => [
-                    run.median_latency_seconds === null ? "n. d." : `${decimal(run.median_latency_seconds)} s`,
-                    "",
-                  ]}
-                />
-              </View>
-              {LEVELS.map((level) => (
-                <LevelSection key={level.id} level={level} series={series} />
-              ))}
-              <JudgeSection series={series} differentJudges={comparison.different_judges} />
-            </View>
-          ) : null}
-        </ScrollView>
+      <View className="flex-row flex-wrap gap-2">
+        {(runs ?? []).map((run) => {
+          const selected = slots.includes(run.run_id);
+          return (
+            <Chip
+              key={run.run_id}
+              label={`${run.model} · ${run.run_id} · ${run.total_cases} casos`}
+              selected={selected}
+              disabled={!selected && !slots.includes(null)}
+              onPress={() => toggleRun(run.run_id)}
+            />
+          );
+        })}
       </View>
-    </GlassProvider>
+
+      {comparison && comparison.common_cases === 0 ? (
+        <Notice tone="warning">Estas ejecuciones no comparten ningún caso, así que no se pueden comparar.</Notice>
+      ) : null}
+
+      {comparison && comparison.common_cases > 0 && series.length > 0 ? (
+        <View className="gap-5">
+          <Legend series={series} commonCases={comparison.common_cases} />
+          <View className="flex-row flex-wrap gap-3">
+            {HEADLINES.map((id) => (
+              <Headline
+                key={id}
+                title={KPI_TITLES[id] ?? id}
+                series={series}
+                read={(run) => {
+                  const kpi = findKpi(run, id);
+                  return [percent(kpi?.value ?? null), kpi ? `${kpi.numerator}/${kpi.denominator}` : ""];
+                }}
+              />
+            ))}
+            <Headline
+              title="Latencia mediana"
+              series={series}
+              read={(run) => [
+                run.median_latency_seconds === null ? "n. d." : `${decimal(run.median_latency_seconds)} s`,
+                "",
+              ]}
+            />
+          </View>
+          {LEVELS.map((level) => (
+            <LevelSection key={level.id} level={level} series={series} />
+          ))}
+          <JudgeSection series={series} differentJudges={comparison.different_judges} />
+        </View>
+      ) : null}
+    </Screen>
   );
 }

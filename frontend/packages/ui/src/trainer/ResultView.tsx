@@ -1,34 +1,15 @@
 import { useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
-import { cn } from "../lib/cn";
+import { Notice, StatusText } from "../components/Notice";
+import { Body, BulletList, CodeBlock, Eyebrow, Inset, Muted } from "../components/Typography";
 import type { Exercise, JudgeResult, PlanCheck, SessionResult, TrainingPlan } from "./api";
 import { CompletionButton } from "./CompletionButton";
 import { JudgePanel } from "./JudgePanel";
 import { label } from "./labels";
-
-const MONO = Platform.select({ web: "ui-monospace, Menlo, monospace", ios: "Menlo", default: "monospace" });
-
-function Heading({ children }: { children: string }) {
-  return <Text className="text-xs font-semibold uppercase tracking-widest text-cyan-700 dark:text-cyan-300">{children}</Text>;
-}
-
-function Body({ children, className }: { children: string; className?: string }) {
-  return <Text className={cn("text-sm leading-5 text-slate-700 dark:text-slate-200", className)}>{children}</Text>;
-}
-
-function BulletList({ items }: { items: string[] }) {
-  return (
-    <View className="gap-1">
-      {items.map((item, index) => (
-        <Body key={`${index}-${item}`}>{`•  ${item}`}</Body>
-      ))}
-    </View>
-  );
-}
 
 function repRange(exercise: Exercise): string | null {
   const { reps_min: low, reps_max: high } = exercise;
@@ -65,19 +46,19 @@ function blockSummary(exercises: Exercise[]): string {
 
 function ExerciseRow({ exercise, index }: { exercise: Exercise; index: number }) {
   return (
-    <View className="gap-1.5 rounded-2xl border border-white/10 bg-white/40 p-3 dark:bg-white/5">
+    <Inset>
       <View className="flex-row items-center justify-between gap-2">
         <Text className="flex-1 text-base font-semibold text-slate-900 dark:text-white">
           {`${index + 1}. ${exercise.name}`}
         </Text>
-        <Text className="text-xs text-slate-500 dark:text-slate-400">{label(exercise.priority)}</Text>
+        <Muted>{label(exercise.priority)}</Muted>
       </View>
       <Text className="text-sm font-medium text-mint-700 dark:text-mint-300">{prescription(exercise)}</Text>
       {muscles(exercise) ? (
-        <Text className="text-xs text-slate-500 dark:text-slate-400">{muscles(exercise)}</Text>
+        <Muted>{muscles(exercise)}</Muted>
       ) : null}
       <BulletList items={exercise.instructions} />
-    </View>
+    </Inset>
   );
 }
 
@@ -99,14 +80,14 @@ export function PlanView({ plan }: { plan: TrainingPlan }) {
 
       {warmUp.length > 0 ? (
         <View className="gap-2">
-          <Heading>Calentamiento</Heading>
+          <Eyebrow>Calentamiento</Eyebrow>
           <BulletList items={warmUp} />
         </View>
       ) : null}
 
       <View className="gap-2">
-        <Heading>Ejercicios propuestos</Heading>
-        <Body className="text-slate-500 dark:text-slate-400">{blockSummary(plan.main_block)}</Body>
+        <Eyebrow>Ejercicios propuestos</Eyebrow>
+        <Muted>{blockSummary(plan.main_block)}</Muted>
         {plan.main_block.map((exercise, index) => (
           <ExerciseRow key={`${index}-${exercise.name}`} exercise={exercise} index={index} />
         ))}
@@ -114,7 +95,7 @@ export function PlanView({ plan }: { plan: TrainingPlan }) {
 
       {plan.additional_cardio ? (
         <View className="gap-2">
-          <Heading>Cardio adicional</Heading>
+          <Eyebrow>Cardio adicional</Eyebrow>
           <Body>
             {`${plan.additional_cardio.activity_type} · ${plan.additional_cardio.duration_minutes} min · intensidad ${label(plan.additional_cardio.intensity).toLowerCase()}`}
           </Body>
@@ -124,7 +105,7 @@ export function PlanView({ plan }: { plan: TrainingPlan }) {
 
       {plan.cool_down ? (
         <View className="gap-2">
-          <Heading>Vuelta a la calma</Heading>
+          <Eyebrow>Vuelta a la calma</Eyebrow>
           <BulletList items={plan.cool_down.exercises} />
           {plan.cool_down.instructions ? <Body>{plan.cool_down.instructions}</Body> : null}
         </View>
@@ -132,24 +113,10 @@ export function PlanView({ plan }: { plan: TrainingPlan }) {
 
       {plan.general_notes ? (
         <View className="gap-2">
-          <Heading>Notas</Heading>
+          <Eyebrow>Notas</Eyebrow>
           <Body>{plan.general_notes}</Body>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-function Notice({ tone, title, children }: { tone: "warning" | "info"; title: string; children: string }) {
-  return (
-    <View
-      className={cn(
-        "gap-1 rounded-2xl border p-3",
-        tone === "warning" ? "border-amber-400/50 bg-amber-400/10" : "border-cyan-300/40 bg-cyan-400/10",
-      )}
-    >
-      <Text className="text-sm font-semibold text-slate-900 dark:text-white">{title}</Text>
-      <Body>{children}</Body>
     </View>
   );
 }
@@ -165,17 +132,10 @@ const CHECK_TITLES: Record<PlanCheck["check"], string> = {
 function PlanChecks({ checks }: { checks: PlanCheck[] }) {
   return (
     <View className="gap-2">
-      <Heading>Comprobaciones automáticas</Heading>
+      <Eyebrow>Comprobaciones automáticas</Eyebrow>
       {checks.map((item) => (
         <View key={item.check} className="gap-0.5">
-          <Text
-            className={cn(
-              "text-sm font-medium",
-              item.passed ? "text-mint-700 dark:text-mint-300" : "text-amber-700 dark:text-amber-300",
-            )}
-          >
-            {`${item.passed ? "✓" : "⚠"}  ${CHECK_TITLES[item.check]}`}
-          </Text>
+          <StatusText tone={item.passed ? "success" : "warning"}>{CHECK_TITLES[item.check]}</StatusText>
           {!item.passed && item.details.length > 0 ? (
             <Body className="pl-5 text-xs">{item.details.join("\n")}</Body>
           ) : null}
@@ -215,7 +175,7 @@ export function ResultView({ result, onJudge, judgeModel = null, onSetCompleted 
 
         {response?.response_type === "clarification" ? (
           <View className="gap-2">
-            <Heading>Necesito un poco más de información</Heading>
+            <Eyebrow>Necesito un poco más de información</Eyebrow>
             <BulletList items={response.questions} />
           </View>
         ) : null}
@@ -251,20 +211,14 @@ export function ResultView({ result, onJudge, judgeModel = null, onSetCompleted 
         ) : null}
 
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text className="text-xs text-slate-500 dark:text-slate-400">
-            {`${result.metadata.model} · ${result.metadata.latency_seconds.toFixed(1)} s`}
-          </Text>
+          <Muted>{`${result.metadata.model} · ${result.metadata.latency_seconds.toFixed(1)} s`}</Muted>
           <Button variant="ghost" size="sm" onPress={() => setShowRaw((value) => !value)}>
             {showRaw ? "Ocultar JSON" : "Ver JSON del modelo"}
           </Button>
         </View>
 
         {showRaw ? (
-          <View className="rounded-2xl bg-abyss-950/70 p-3">
-            <Text selectable style={{ fontFamily: MONO }} className="text-xs leading-4 text-slate-200">
-              {result.raw_output || "(respuesta vacía)"}
-            </Text>
-          </View>
+          <CodeBlock>{result.raw_output || "(respuesta vacía)"}</CodeBlock>
         ) : null}
       </View>
     </GlassCard>

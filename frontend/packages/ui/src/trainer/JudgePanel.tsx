@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { Button } from "../components/Button";
+import { Notice } from "../components/Notice";
+import { Body, Eyebrow, Inset, Label, Muted } from "../components/Typography";
 import { cn } from "../lib/cn";
 import type { JudgeCriterion, JudgeResult } from "./api";
 
@@ -19,23 +21,19 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Error inesperado.";
 }
 
-function Small({ children, className }: { children: string; className?: string }) {
-  return <Text className={cn("text-xs leading-4 text-slate-600 dark:text-slate-300", className)}>{children}</Text>;
-}
-
 function ScoreRow({ title, score, reasoning }: { title: string; score: number; reasoning: string }) {
   const low = score <= LOW_SCORE;
   return (
     <View className="gap-1.5" accessible accessibilityLabel={`${title}: ${score} de 5. ${reasoning}`}>
       <View className="flex-row items-center gap-3">
-        <Text className="flex-1 text-sm font-medium text-slate-800 dark:text-slate-100">{title}</Text>
+        <Label className="flex-1">{title}</Label>
         <Text
           className={cn(
             "text-sm font-semibold",
             low ? "text-amber-700 dark:text-amber-300" : "text-slate-900 dark:text-white",
           )}
         >
-          {`${low ? "⚠ " : ""}${score}/5`}
+          {`${low ? "⚠  " : ""}${score}/5`}
         </Text>
       </View>
       <View className="h-2 overflow-hidden rounded bg-white/10">
@@ -44,7 +42,7 @@ function ScoreRow({ title, score, reasoning }: { title: string; score: number; r
           className={cn("h-2 rounded-r", low ? "bg-amber-400" : "bg-cyan-400")}
         />
       </View>
-      <Small>{reasoning}</Small>
+      <Muted>{reasoning}</Muted>
     </View>
   );
 }
@@ -77,14 +75,12 @@ export function JudgePanel({ judgeModel, onJudge }: JudgePanelProps) {
   const seconds = result?.metadata.latency_ms != null ? ` · ${(result.metadata.latency_ms / 1000).toFixed(1)} s` : "";
 
   return (
-    <View className="gap-3 rounded-2xl border border-white/10 p-3">
+    <Inset className="gap-3">
       <View className="gap-1">
-        <Text className="text-xs font-semibold uppercase tracking-widest text-cyan-700 dark:text-cyan-300">
-          Evaluación del juez
-        </Text>
-        <Small>
+        <Eyebrow>Evaluación del juez</Eyebrow>
+        <Muted>
           {`Otro modelo (${model}) puntúa el plan de 0 a 5. Es una segunda opinión automática, no una revisión experta.`}
-        </Small>
+        </Muted>
       </View>
 
       {!result || error ? (
@@ -92,34 +88,29 @@ export function JudgePanel({ judgeModel, onJudge }: JudgePanelProps) {
           {isJudging ? "Evaluando…" : error ? "Reintentar" : "Evaluar con el juez"}
         </Button>
       ) : null}
-      {isJudging ? <Small className="text-center">El juez local puede tardar uno o dos minutos.</Small> : null}
-      {error ? <Text className="text-sm text-rose-600 dark:text-rose-300">{error}</Text> : null}
+      {isJudging ? <Muted className="text-center">El juez local puede tardar uno o dos minutos.</Muted> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
 
       {result && !judgment ? (
-        <Text className="text-sm text-amber-700 dark:text-amber-300">
-          {`⚠ La respuesta del juez no cumple su esquema, así que no hay puntuación.\n${result.validation_errors
-            .map((item) => `${item.location}: ${item.message}`)
-            .join("\n")}`}
-        </Text>
+        <Notice tone="warning" title="La respuesta del juez no cumple su esquema, así que no hay puntuación">
+          {result.validation_errors.map((item) => `${item.location}: ${item.message}`).join("\n")}
+        </Notice>
       ) : null}
 
       {judgment ? (
         <View className="gap-4">
           {judgment.critical_flags.length > 0 ? (
-            <View className="gap-1 rounded-2xl border border-amber-400/50 bg-amber-400/10 p-3">
-              <Text className="text-sm font-semibold text-slate-900 dark:text-white">Problemas graves</Text>
-              {judgment.critical_flags.map((flag) => (
-                <Small key={flag}>{`•  ${flag}`}</Small>
-              ))}
-            </View>
+            <Notice tone="warning" title="Problemas graves">
+              {judgment.critical_flags.map((flag) => `•  ${flag}`).join("\n")}
+            </Notice>
           ) : null}
           {CRITERIA.map(({ id, title }) => (
             <ScoreRow key={id} title={title} score={judgment[id].score} reasoning={judgment[id].reasoning} />
           ))}
-          <Text className="text-sm leading-5 text-slate-700 dark:text-slate-200">{judgment.overall_summary}</Text>
-          <Small>{`${model}${seconds} · El juez responde en inglés.`}</Small>
+          <Body>{judgment.overall_summary}</Body>
+          <Muted>{`${model}${seconds} · El juez responde en inglés.`}</Muted>
         </View>
       ) : null}
-    </View>
+    </Inset>
   );
 }

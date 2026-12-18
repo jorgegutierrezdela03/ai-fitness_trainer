@@ -237,8 +237,24 @@ export function fetchHealth(baseUrl: string): Promise<HealthStatus> {
   return request<HealthStatus>(`${baseUrl}/api/health`);
 }
 
-export function generateSession(baseUrl: string, input: SessionGenerationInput): Promise<SessionResult> {
-  return request<SessionResult>(`${baseUrl}/api/sessions`, {
+export interface GenerationTarget {
+  /** Day to plan, YYYY-MM-DD. Today or later. Omit for today. */
+  day?: string;
+  /** Routine whose plan is swapped for the new one, when the answer is a valid plan. */
+  replaces?: string;
+}
+
+export function generateSession(
+  baseUrl: string,
+  input: SessionGenerationInput,
+  target: GenerationTarget = {},
+): Promise<SessionResult> {
+  // Built by hand: URLSearchParams is incomplete in React Native.
+  const params = Object.entries(target)
+    .filter((entry): entry is [string, string] => Boolean(entry[1]))
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`);
+  const query = params.length > 0 ? `?${params.join("&")}` : "";
+  return request<SessionResult>(`${baseUrl}/api/sessions${query}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -272,6 +288,7 @@ export interface RoutineSummary {
 export interface RoutineDetail extends RoutineSummary {
   model: string;
   session_request: string;
+  session_input: SessionGenerationInput;
   plan: TrainingPlan;
 }
 

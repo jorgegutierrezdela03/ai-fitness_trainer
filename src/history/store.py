@@ -100,13 +100,15 @@ class RoutineStore:
         plan: TrainingPlanLLM,
         model: str,
         now: datetime | None = None,
+        day: date | None = None,
     ) -> Routine:
+        """Saves a routine on `day`, or on the day it was generated when `day` is omitted."""
         created_at = (now or datetime.now()).astimezone()
         routine = Routine(
             id=uuid.uuid4().hex,
             user_id=user_id,
             created_at=created_at,
-            day=created_at.date(),
+            day=day or created_at.date(),
             model=model,
             session_input=session_input,
             plan=plan,
@@ -145,6 +147,32 @@ class RoutineStore:
                 (user_id, first.isoformat(), last.isoformat()),
             ).fetchall()
         return [self._routine(row) for row in rows]
+
+    def replace(
+        self,
+        user_id: str,
+        routine_id: str,
+        session_input: SessionGenerationInput,
+        plan: TrainingPlanLLM,
+        model: str,
+        now: datetime | None = None,
+    ) -> Routine | None:
+        """Swaps the plan of a routine and keeps its day. A new plan starts as not completed."""
+        created_at = (now or datetime.now()).astimezone().isoformat()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "UPDATE routines SET created_at = ?, model = ?, session_input = ?, plan = ?, "
+                "completed_at = NULL WHERE id = ? AND user_id = ?",
+                (
+                    created_at,
+                    model,
+                    session_input.model_dump_json(exclude_none=True),
+                    plan.model_dump_json(exclude_none=True),
+                    routine_id,
+                    user_id,
+                ),
+            )
+        return self.get(user_id, routine_id) if cursor.rowcount else None
 
     def set_completed(
         self, user_id: str, routine_id: str, completed: bool, now: datetime | None = None

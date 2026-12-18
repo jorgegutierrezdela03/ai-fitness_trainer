@@ -2,6 +2,8 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 import api.main as api_main
 from baseline.generator import OllamaConfig, generate_session
 from schemas.training_plan import TrainingPlanLLM
@@ -114,3 +116,51 @@ def test_month_must_be_valid(user_client):
     client = user_client
     for month in ("2026-13", "2026-1", "diciembre"):
         assert client.get("/api/routines", params={"month": month}).status_code == 422
+
+
+def test_plans_can_be_saved_on_a_later_day(routine_store, monkeypatch, user, user_client):
+    fake_model(monkeypatch, {"response_type": "plan", "plan": PLAN})
+    tomorrow = date.today() + timedelta(days=1)
+    body = user_client.post(
+        "/api/sessions", json=SAMPLE, params={"day": tomorrow.isoformat()}
+    ).json()
+    assert routine_store.get(user.id, body["routine_id"]).day == tomorrow
+
+
+def test_past_days_are_rejected_before_calling_the_model(monkeypatch, user_client):
+    monkeypatch.setattr(api_main, "generate_session", lambda _: pytest.fail("model called"))
+    yesterday = date.today() - timedelta(days=1)
+    response = user_client.post("/api/sessions", json=SAMPLE, params={"day": yesterday.isoformat()})
+    assert response.status_code == 400
+
+
+def test_replacing_keeps_the_day_and_resets_completion(
+    routine_store, monkeypatch, user, user_client
+):
+    saved = add(routine_store, datetime(2026, 12, 4, 20, tzinfo=MADRID), owner=user.id)
+    routine_store.set_completed(user.id, saved.id, True)
+    fake_model(monkeypatch, {"response_type": "plan", "plan": {**PLAN, "title": "Nuevo plan"}})
+    changed = {**SAMPLE, "session_request": "Ahora solo piernas"}
+    body = user_client.post("/api/sessions", json=changed, params={"replaces": saved.id}).json()
+    assert body["routine_id"] == saved.id
+    detail = user_client.get(f"/api/routines/{saved.id}").json()
+    assert detail["day"] == "2026-12-04"
+    assert detail["plan"]["title"] == "Nuevo plan"
+    assert detail["session_input"]["session_request"] == "Ahora solo piernas"
+    assert detail["completed_at"] is None
+    assert len(routine_store.between(user.id, date(2000, 1, 1), date(2100, 1, 1))) == 1
+
+
+def test_failed_replacement_keeps_the_old_routine(routine_store, monkeypatch, user, user_client):
+    saved = add(routine_store, datetime(2026, 12, 4, 20, tzinfo=MADRID), owner=user.id)
+    fake_model(monkeypatch, {"response_type": "clarification", "questions": ["¿Cuánto tiempo?"]})
+    body = user_client.post("/api/sessions", json=SAMPLE, params={"replaces": saved.id}).json()
+    assert body["routine_id"] is None
+    assert routine_store.get(user.id, saved.id).plan.title == PLAN["title"]
+
+
+def test_replacing_another_users_routine_is_404(routine_store, monkeypatch, user_client):
+    other = add(routine_store, datetime(2026, 12, 4, 20, tzinfo=MADRID), owner="someone-else")
+    monkeypatch.setattr(api_main, "generate_session", lambda _: pytest.fail("model called"))
+    response = user_client.post("/api/sessions", json=SAMPLE, params={"replaces": other.id})
+    assert response.status_code == 404

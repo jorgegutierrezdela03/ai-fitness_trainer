@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "../components/Button";
+import { Notice, StatusText } from "../components/Notice";
 
 export interface CompletionButtonProps {
   completedAt: string | null;
@@ -34,9 +35,7 @@ export function CompletionButton({ completedAt, onChange }: CompletionButtonProp
   return (
     <View className="gap-2">
       {current ? (
-        <Text className="text-sm font-semibold text-mint-700 dark:text-mint-300">
-          {`✓ Completada el ${formatTime(current)}`}
-        </Text>
+        <StatusText tone="success">{`Completada el ${formatTime(current)}`}</StatusText>
       ) : null}
       <Button
         variant={current ? "ghost" : "primary"}
@@ -47,7 +46,7 @@ export function CompletionButton({ completedAt, onChange }: CompletionButtonProp
       >
         {current ? "Desmarcar como completada" : "Marcar como completada"}
       </Button>
-      {error ? <Text className="text-sm text-rose-600 dark:text-rose-300">{error}</Text> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
     </View>
   );
 }

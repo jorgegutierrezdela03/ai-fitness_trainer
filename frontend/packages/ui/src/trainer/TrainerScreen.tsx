@@ -1,19 +1,22 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
+import { AccountLine } from "../auth/AccountLine";
 import { useAuth } from "../auth/AuthProvider";
-import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { GlassCard } from "../components/GlassCard";
 import { Input } from "../components/Input";
-import { GradientBackground } from "../demo/GradientBackground";
-import { GlassBackdrop, GlassProvider } from "../glass/GlassProvider";
+import { Notice, StatusText } from "../components/Notice";
+import { Screen, ScreenHeader } from "../components/Screen";
+import { Muted, SectionTitle } from "../components/Typography";
+import { dayKey, formatDay } from "../lib/dates";
 import {
   type ExperienceLevel,
   type FormOptions,
   fetchHealth,
   fetchOptions,
+  fetchRoutine,
   generateSession,
   judgePlan,
   setRoutineCompletion,
@@ -49,7 +52,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <GlassCard>
       <View className="gap-4">
-        <Text className="text-lg font-semibold text-slate-900 dark:text-white">{title}</Text>
+        <SectionTitle>{title}</SectionTitle>
         {children}
       </View>
     </GlassCard>
@@ -61,7 +64,11 @@ function Field({ title, error, children }: { title: string; error?: string; chil
     <View className="gap-2">
       <Text className="ml-1 text-sm font-medium text-slate-700 dark:text-slate-200">{title}</Text>
       <View className="flex-row flex-wrap gap-2">{children}</View>
-      {error ? <Text className="ml-1 text-xs text-rose-600 dark:text-rose-400">{error}</Text> : null}
+      {error ? (
+        <Text className="ml-1 text-xs text-rose-600 dark:text-rose-400" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -69,14 +76,21 @@ function Field({ title, error, children }: { title: string; error?: string; chil
 export interface TrainerScreenProps {
   /** API origin, e.g. "http://localhost:8000". Empty string uses the same origin (Next.js proxy). */
   apiBaseUrl: string;
-  /** Shows a button that opens the model comparison. */
-  onOpenMetrics?: () => void;
-  /** Shows a button that opens the calendar of generated routines. */
-  onOpenCalendar?: () => void;
+  /** Day the new routine is planned for, YYYY-MM-DD. Defaults to today. */
+  day?: string;
+  /** Routine to modify. The form starts with its input and a valid new plan replaces it. */
+  routineId?: string;
+  /** Goes back to the calendar. */
+  onBack?: () => void;
 }
 
-export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: TrainerScreenProps) {
-  const { user, isAdmin, logout } = useAuth();
+export function TrainerScreen({ apiBaseUrl, day: plannedDay, routineId, onBack }: TrainerScreenProps) {
+  const { isAdmin } = useAuth();
+  const [day, setDay] = useState(plannedDay ?? dayKey(new Date()));
+  // Once a plan is saved, later attempts replace it instead of adding more routines to the day.
+  const [savedId, setSavedId] = useState<string | null>(routineId ?? null);
+  const [wasCompleted, setWasCompleted] = useState(false);
+  const [routineReady, setRoutineReady] = useState(!routineId);
   const [options, setOptions] = useState<FormOptions | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -131,6 +145,57 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
     };
   }, [apiBaseUrl, reloadKey]);
 
+  useEffect(() => {
+    if (!routineId) return;
+    let active = true;
+    fetchRoutine(apiBaseUrl, routineId)
+      .then((routine) => {
+        if (!active) return;
+        applyInput(routine.session_input);
+        setDay(routine.day);
+        setWasCompleted(routine.completed_at !== null);
+        setRoutineReady(true);
+      })
+      .catch((error: unknown) => {
+        if (active) setLoadError(messageOf(error));
+      });
+    return () => {
+      active = false;
+    };
+    // applyInput only calls state setters, which are stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBaseUrl, routineId, reloadKey]);
+
+  /** Fills the form with a saved input, so a routine can be modified from where it was. */
+  function applyInput({ user_profile: profile, session_request }: SessionGenerationInput) {
+    setAge(String(profile.age));
+    setExperience(profile.experience_level);
+    setGoals(profile.primary_goals);
+    setDays(profile.available_days_per_week);
+    setDuration(profile.session_duration_minutes);
+    const limitations = profile.physical_limitations;
+    setHasLimitations(limitations.has_limitations);
+    setAreas(limitations.affected_areas ?? []);
+    setLimitationText(limitations.description ?? "");
+    setSex(profile.sex ?? null);
+    setHeight(profile.height_cm != null ? String(profile.height_cm) : "");
+    setWeight(profile.weight_kg != null ? String(profile.weight_kg) : "");
+    setAvoid((profile.exercises_to_avoid ?? []).join(", "));
+    setNoEquipment(profile.equipment_limitations ?? []);
+    setStyle(profile.preferred_training_style ?? null);
+    setShowOptional(
+      Boolean(
+        profile.sex ||
+          profile.height_cm != null ||
+          profile.weight_kg != null ||
+          profile.exercises_to_avoid?.length ||
+          profile.equipment_limitations?.length ||
+          profile.preferred_training_style,
+      ),
+    );
+    setRequest(session_request);
+  }
+
   const ageValue = parseNumber(age, 18, 100);
   const heightValue = parseNumber(height, 100, 250);
   const weightValue = parseNumber(weight, 30, 300);
@@ -180,9 +245,14 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
     setResult(null);
     const input = buildInput();
     try {
-      const generated = await generateSession(apiBaseUrl, input);
+      const generated = await generateSession(apiBaseUrl, input, savedId ? { replaces: savedId } : { day });
       setResultInput(input);
       setResult(generated);
+      if (generated.routine_id) {
+        setSavedId(generated.routine_id);
+        // The server stores a replaced plan as not completed.
+        setWasCompleted(false);
+      }
     } catch (error) {
       setSubmitError(messageOf(error));
     } finally {
@@ -200,268 +270,252 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
           : null;
 
   return (
-    <GlassProvider>
-      <View className="flex-1 bg-abyss-950 web:min-h-screen">
-        <GlassBackdrop>
-          <GradientBackground animated={false} />
-        </GlassBackdrop>
+    <Screen>
+      <ScreenHeader
+        eyebrow={health ? `Modelo: ${health.model}` : "Entrenador IA"}
+        title={routineId ? "Modificar rutina" : "Nueva rutina"}
+        subtitle={`${formatDay(day)}. Completa tu perfil y describe qué quieres entrenar.`}
+        actions={
+          onBack ? (
+            <Button variant="ghost" size="sm" onPress={onBack}>
+              ← Calendario
+            </Button>
+          ) : null
+        }
+      >
+        <AccountLine />
+      </ScreenHeader>
 
-        <ScrollView
-          className="flex-1"
-          keyboardShouldPersistTaps="handled"
-          contentContainerClassName="mx-auto w-full max-w-2xl gap-5 px-5 pb-20 pt-16"
-        >
-          <View className="gap-2">
-            <Badge variant="glow">{health ? `Modelo: ${health.model}` : "Entrenador IA"}</Badge>
-            <Text className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Genera tu sesión
-            </Text>
-            <Text className="text-base text-slate-600 dark:text-slate-300">
-              Completa tu perfil y describe qué quieres entrenar hoy.
-            </Text>
-            {user ? (
-              <View className="flex-row flex-wrap items-center gap-2">
-                <Text className="text-xs text-slate-600 dark:text-slate-300">
-                  {`${user.email}${isAdmin ? " · Admin" : ""}`}
-                </Text>
-                <Button variant="ghost" size="sm" onPress={() => void logout()}>
-                  Cerrar sesión
-                </Button>
-              </View>
-            ) : null}
-            {onOpenMetrics || onOpenCalendar ? (
-              <View className="flex-row flex-wrap">
-                {onOpenCalendar ? (
-                  <Button variant="ghost" size="sm" onPress={onOpenCalendar}>
-                    Calendario →
-                  </Button>
-                ) : null}
-                {onOpenMetrics && isAdmin ? (
-                  <Button variant="ghost" size="sm" onPress={onOpenMetrics}>
-                    Comparar modelos →
-                  </Button>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
+      {loadError ? (
+        <Notice tone="error">
+          <StatusText tone="error">{loadError}</StatusText>
+          <Button variant="glass" size="sm" onPress={() => setReloadKey((key) => key + 1)}>
+            Reintentar
+          </Button>
+        </Notice>
+      ) : null}
 
-          {loadError ? (
-            <GlassCard>
-              <View className="gap-3">
-                <Text className="text-sm text-rose-600 dark:text-rose-300">{loadError}</Text>
-                <Button variant="glass" size="sm" onPress={() => setReloadKey((key) => key + 1)}>
-                  Reintentar
-                </Button>
-              </View>
-            </GlassCard>
-          ) : null}
+      {modelProblem ? <Notice tone="warning">{modelProblem}</Notice> : null}
 
-          {modelProblem ? (
-            <GlassCard intensity="subtle">
-              <Text className="text-sm text-amber-700 dark:text-amber-300">{modelProblem}</Text>
-            </GlassCard>
-          ) : null}
+      {routineId && !routineReady && !loadError ? <Muted>Cargando la rutina…</Muted> : null}
 
-          {options ? (
-            <>
-              <Section title="Tu perfil">
-                <Input
-                  label="Edad"
-                  placeholder="Ej. 28"
-                  keyboardType="number-pad"
-                  maxLength={3}
-                  value={age}
-                  onChangeText={setAge}
-                  error={visible(errors.age)}
+      {savedId && !result ? (
+        <Notice tone="info">
+          {wasCompleted
+            ? "Si el modelo devuelve un plan válido, sustituirá a la rutina de este día y se desmarcará como completada."
+            : "Si el modelo devuelve un plan válido, sustituirá a la rutina de este día."}
+        </Notice>
+      ) : null}
+
+      {options && routineReady ? (
+        <>
+          <Section title="Tu perfil">
+            <Input
+              label="Edad"
+              placeholder="Ej. 28"
+              keyboardType="number-pad"
+              maxLength={3}
+              value={age}
+              onChangeText={setAge}
+              error={visible(errors.age)}
+            />
+            <Field title="Nivel de experiencia">
+              {options.experience_levels.map((level) => (
+                <Chip
+                  key={level}
+                  label={label(level)}
+                  selected={experience === level}
+                  onPress={() => setExperience(level)}
                 />
-                <Field title="Nivel de experiencia">
-                  {options.experience_levels.map((level) => (
+              ))}
+            </Field>
+            <Field title={`Objetivos (máximo ${MAX_GOALS})`} error={visible(errors.goals)}>
+              {options.goals.map((goal) => (
+                <Chip
+                  key={goal}
+                  label={label(goal)}
+                  selected={goals.includes(goal)}
+                  onPress={() => setGoals((current) => toggle(current, goal, MAX_GOALS))}
+                />
+              ))}
+            </Field>
+            <Field title="Días disponibles por semana">
+              {DAYS.map((value) => (
+                <Chip key={value} label={String(value)} selected={days === value} onPress={() => setDays(value)} />
+              ))}
+            </Field>
+            <Field title="Duración de la sesión">
+              {DURATIONS.map((value) => (
+                <Chip
+                  key={value}
+                  label={`${value} min`}
+                  selected={duration === value}
+                  onPress={() => setDuration(value)}
+                />
+              ))}
+            </Field>
+          </Section>
+
+          <Section title="Limitaciones físicas">
+            <Field title="¿Tienes alguna limitación física que pueda afectar a tu entrenamiento?">
+              <Chip label="No" selected={!hasLimitations} onPress={() => setHasLimitations(false)} />
+              <Chip label="Sí" selected={hasLimitations} onPress={() => setHasLimitations(true)} />
+            </Field>
+            {hasLimitations ? (
+              <>
+                <Field title="Zonas afectadas" error={visible(errors.areas)}>
+                  {options.body_areas.map((area) => (
                     <Chip
-                      key={level}
-                      label={label(level)}
-                      selected={experience === level}
-                      onPress={() => setExperience(level)}
+                      key={area}
+                      label={label(area)}
+                      selected={areas.includes(area)}
+                      onPress={() => setAreas((current) => toggle(current, area))}
                     />
                   ))}
                 </Field>
-                <Field title={`Objetivos (máximo ${MAX_GOALS})`} error={visible(errors.goals)}>
-                  {options.goals.map((goal) => (
-                    <Chip
-                      key={goal}
-                      label={label(goal)}
-                      selected={goals.includes(goal)}
-                      onPress={() => setGoals((current) => toggle(current, goal, MAX_GOALS))}
-                    />
-                  ))}
-                </Field>
-                <Field title="Días disponibles por semana">
-                  {DAYS.map((value) => (
-                    <Chip key={value} label={String(value)} selected={days === value} onPress={() => setDays(value)} />
-                  ))}
-                </Field>
-                <Field title="Duración de la sesión">
-                  {DURATIONS.map((value) => (
+                <Input
+                  label="Descripción (opcional)"
+                  placeholder="Ej. molestia al presionar por encima de la cabeza"
+                  maxLength={300}
+                  value={limitationText}
+                  onChangeText={setLimitationText}
+                />
+              </>
+            ) : null}
+          </Section>
+
+          <Section title="Más detalles (opcional)">
+            <Button variant="ghost" size="sm" onPress={() => setShowOptional((value) => !value)}>
+              {showOptional ? "Ocultar" : "Añadir preferencias, equipo y datos corporales"}
+            </Button>
+            {showOptional ? (
+              <>
+                <Field title="Sexo">
+                  {options.sexes.map((value) => (
                     <Chip
                       key={value}
-                      label={`${value} min`}
-                      selected={duration === value}
-                      onPress={() => setDuration(value)}
+                      label={label(value)}
+                      selected={sex === value}
+                      onPress={() => setSex((current) => (current === value ? null : value))}
                     />
                   ))}
                 </Field>
-              </Section>
-
-              <Section title="Limitaciones físicas">
-                <Field title="¿Tienes alguna limitación física que pueda afectar a tu entrenamiento?">
-                  <Chip label="No" selected={!hasLimitations} onPress={() => setHasLimitations(false)} />
-                  <Chip label="Sí" selected={hasLimitations} onPress={() => setHasLimitations(true)} />
-                </Field>
-                {hasLimitations ? (
-                  <>
-                    <Field title="Zonas afectadas" error={visible(errors.areas)}>
-                      {options.body_areas.map((area) => (
-                        <Chip
-                          key={area}
-                          label={label(area)}
-                          selected={areas.includes(area)}
-                          onPress={() => setAreas((current) => toggle(current, area))}
-                        />
-                      ))}
-                    </Field>
+                <View className="flex-row gap-3">
+                  <View className="flex-1">
                     <Input
-                      label="Descripción (opcional)"
-                      placeholder="Ej. molestia al presionar por encima de la cabeza"
-                      maxLength={300}
-                      value={limitationText}
-                      onChangeText={setLimitationText}
+                      label="Altura (cm)"
+                      keyboardType="decimal-pad"
+                      value={height}
+                      onChangeText={setHeight}
+                      error={errors.height}
                     />
-                  </>
-                ) : null}
-              </Section>
-
-              <Section title="Más detalles (opcional)">
-                <Button variant="ghost" size="sm" onPress={() => setShowOptional((value) => !value)}>
-                  {showOptional ? "Ocultar" : "Añadir preferencias, equipo y datos corporales"}
-                </Button>
-                {showOptional ? (
-                  <>
-                    <Field title="Sexo">
-                      {options.sexes.map((value) => (
-                        <Chip
-                          key={value}
-                          label={label(value)}
-                          selected={sex === value}
-                          onPress={() => setSex((current) => (current === value ? null : value))}
-                        />
-                      ))}
-                    </Field>
-                    <View className="flex-row gap-3">
-                      <View className="flex-1">
-                        <Input
-                          label="Altura (cm)"
-                          keyboardType="decimal-pad"
-                          value={height}
-                          onChangeText={setHeight}
-                          error={errors.height}
-                        />
-                      </View>
-                      <View className="flex-1">
-                        <Input
-                          label="Peso (kg)"
-                          keyboardType="decimal-pad"
-                          value={weight}
-                          onChangeText={setWeight}
-                          error={errors.weight}
-                        />
-                      </View>
-                    </View>
+                  </View>
+                  <View className="flex-1">
                     <Input
-                      label="Ejercicios que prefieres evitar"
-                      placeholder="Separados por comas"
-                      value={avoid}
-                      onChangeText={setAvoid}
+                      label="Peso (kg)"
+                      keyboardType="decimal-pad"
+                      value={weight}
+                      onChangeText={setWeight}
+                      error={errors.weight}
                     />
-                    <Field title="Equipo no disponible">
-                      {options.equipment.map((item) => (
-                        <Chip
-                          key={item}
-                          label={label(item)}
-                          selected={noEquipment.includes(item)}
-                          onPress={() => setNoEquipment((current) => toggle(current, item))}
-                        />
-                      ))}
-                    </Field>
-                    <Field title="Estilo preferido">
-                      {options.training_styles.map((value) => (
-                        <Chip
-                          key={value}
-                          label={label(value)}
-                          selected={style === value}
-                          onPress={() => setStyle((current) => (current === value ? null : value))}
-                        />
-                      ))}
-                    </Field>
-                  </>
-                ) : null}
-              </Section>
-
-              <Section title="¿Qué quieres entrenar hoy?">
+                  </View>
+                </View>
                 <Input
-                  placeholder="Ej. empuje de tren superior, centrado en pecho y tríceps"
-                  multiline
-                  maxLength={500}
-                  value={request}
-                  onChangeText={setRequest}
-                  error={visible(errors.request)}
-                  hint="Puedes indicar grupo muscular, tiempo, energía o movimientos a evitar."
-                  className="min-h-20"
+                  label="Ejercicios que prefieres evitar"
+                  placeholder="Separados por comas"
+                  value={avoid}
+                  onChangeText={setAvoid}
                 />
-                <Button size="lg" fullWidth isLoading={isGenerating} onPress={() => void submit()}>
-                  {isGenerating ? "Generando…" : "Generar sesión"}
-                </Button>
-                {isGenerating ? (
-                  <Text className="text-center text-xs text-slate-500 dark:text-slate-400">
-                    El modelo local puede tardar hasta un minuto.
-                  </Text>
-                ) : null}
-                {submitted && !isValid ? (
-                  <Text className="text-center text-xs text-rose-600 dark:text-rose-400">
-                    Revisa los campos marcados.
-                  </Text>
-                ) : null}
-                {submitError ? (
-                  <Text className="text-sm text-rose-600 dark:text-rose-300">{submitError}</Text>
-                ) : null}
-              </Section>
+                <Field title="Equipo no disponible">
+                  {options.equipment.map((item) => (
+                    <Chip
+                      key={item}
+                      label={label(item)}
+                      selected={noEquipment.includes(item)}
+                      onPress={() => setNoEquipment((current) => toggle(current, item))}
+                    />
+                  ))}
+                </Field>
+                <Field title="Estilo preferido">
+                  {options.training_styles.map((value) => (
+                    <Chip
+                      key={value}
+                      label={label(value)}
+                      selected={style === value}
+                      onPress={() => setStyle((current) => (current === value ? null : value))}
+                    />
+                  ))}
+                </Field>
+              </>
+            ) : null}
+          </Section>
 
-              {result ? (
-                <ResultView
-                  key={`${result.metadata.latency_seconds}-${result.raw_output.length}`}
-                  result={result}
-                  judgeModel={health?.judge_model ?? null}
-                  onSetCompleted={
-                    result.routine_id
-                      ? async (completed) =>
-                          (await setRoutineCompletion(apiBaseUrl, result.routine_id ?? "", completed)).completed_at
-                      : undefined
-                  }
-                  onJudge={
-                    // The judge is an evaluation tool for the team, so only admins see it.
-                    isAdmin && resultInput && health?.judge_model_available !== false
-                      ? (plan) => judgePlan(apiBaseUrl, resultInput, plan)
-                      : undefined
-                  }
-                />
+          <Section title="¿Qué quieres entrenar?">
+            <Input
+              placeholder="Ej. empuje de tren superior, centrado en pecho y tríceps"
+              multiline
+              maxLength={500}
+              value={request}
+              onChangeText={setRequest}
+              error={visible(errors.request)}
+              hint="Puedes indicar grupo muscular, tiempo, energía o movimientos a evitar."
+              className="min-h-20"
+            />
+            <Button size="lg" fullWidth isLoading={isGenerating} onPress={() => void submit()}>
+              {isGenerating ? "Generando…" : savedId ? "Generar una nueva versión" : "Generar rutina"}
+            </Button>
+            {isGenerating ? (
+              <Muted className="text-center">El modelo local puede tardar hasta un minuto.</Muted>
+            ) : null}
+            {submitted && !isValid ? (
+              <StatusText tone="error" size="xs" className="text-center">
+                Revisa los campos marcados.
+              </StatusText>
+            ) : null}
+            {submitError ? <Notice tone="error">{submitError}</Notice> : null}
+          </Section>
+
+          {result?.routine_id ? (
+            <Notice tone="success" title={`Rutina guardada para el ${formatDay(day).toLowerCase()}`}>
+              {onBack ? (
+                <Button variant="glass" size="sm" onPress={onBack}>
+                  Ver en el calendario
+                </Button>
               ) : null}
-              {isAdmin && result?.response?.response_type === "plan" && health && !health.judge_model_available ? (
-                <Text className="text-center text-xs text-amber-700 dark:text-amber-300">
-                  {`El juez ${health.judge_model} no está descargado. Ejecuta \`ollama pull ${health.judge_model}\`.`}
-                </Text>
-              ) : null}
-            </>
+            </Notice>
           ) : null}
-        </ScrollView>
-      </View>
-    </GlassProvider>
+          {result && !result.routine_id && savedId ? (
+            <Notice tone="warning">
+              El modelo no ha devuelto un plan válido, así que la rutina guardada no ha cambiado.
+            </Notice>
+          ) : null}
+
+          {result ? (
+            <ResultView
+              key={`${result.metadata.latency_seconds}-${result.raw_output.length}`}
+              result={result}
+              judgeModel={health?.judge_model ?? null}
+              onSetCompleted={
+                result.routine_id
+                  ? async (completed) =>
+                      (await setRoutineCompletion(apiBaseUrl, result.routine_id ?? "", completed)).completed_at
+                  : undefined
+              }
+              onJudge={
+                // The judge is an evaluation tool for the team, so only admins see it.
+                isAdmin && resultInput && health?.judge_model_available !== false
+                  ? (plan) => judgePlan(apiBaseUrl, resultInput, plan)
+                  : undefined
+              }
+            />
+          ) : null}
+          {isAdmin && result?.response?.response_type === "plan" && health && !health.judge_model_available ? (
+            <Notice tone="warning">
+              {`El juez ${health.judge_model} no está descargado. Ejecuta \`ollama pull ${health.judge_model}\`.`}
+            </Notice>
+          ) : null}
+        </>
+      ) : null}
+    </Screen>
   );
 }

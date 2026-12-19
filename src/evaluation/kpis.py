@@ -66,6 +66,7 @@ class Run:
     seed: int | None
     judge_model: str | None
     cases: dict[str, Case]
+    split: str | None = None
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -133,6 +134,7 @@ def load_run(run_dir: Path) -> Run:
         seed=config.get("seed"),
         judge_model=", ".join(sorted(judge_models)) or None,
         cases=cases,
+        split=config.get("split"),
     )
 
 

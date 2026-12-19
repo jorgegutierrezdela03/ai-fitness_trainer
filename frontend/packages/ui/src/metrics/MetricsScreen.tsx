@@ -70,6 +70,18 @@ interface Series {
   color: string;
 }
 
+/**
+ * Default selection: the development baseline A first, so it always takes the first colour,
+ * then the newest other run of the same split.
+ */
+function defaultSlots(runs: RunListItem[]): (string | null)[] {
+  const baseline = runs.find((run) => run.baseline && run.split === "dev") ?? runs.find((run) => run.baseline);
+  const others = runs.filter((run) => run.run_id !== baseline?.run_id);
+  const candidate = others.find((run) => !baseline || run.split === baseline.split) ?? others[0];
+  const picked = [baseline, candidate].filter((run): run is RunListItem => run !== undefined);
+  return SERIES.map((_, index) => picked[index]?.run_id ?? null);
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Error inesperado.";
 }
@@ -218,7 +230,15 @@ function JudgeSection({ series, differentJudges }: { series: Series[]; different
   );
 }
 
-function Legend({ series, commonCases }: { series: Series[]; commonCases: number }) {
+function Legend({
+  series,
+  commonCases,
+  baselineIds,
+}: {
+  series: Series[];
+  commonCases: number;
+  baselineIds: Set<string>;
+}) {
   const warnings = series.flatMap(({ run }) => [
     ...(run.execution_errors > 0
       ? [`${run.run_id}: ${run.execution_errors} errores de ejecución (Ollama), contados como fallos.`]
@@ -237,7 +257,7 @@ function Legend({ series, commonCases }: { series: Series[]; commonCases: number
           <View key={run.run_id} className="flex-row items-center gap-2">
             <Swatch color={color} />
             <Text className="flex-1 text-sm text-slate-900 dark:text-white">
-              <Text className="font-semibold">{run.model}</Text>
+              <Text className="font-semibold">{`${baselineIds.has(run.run_id) ? "Baseline A · " : ""}${run.model}`}</Text>
               {`  ·  ${run.run_id}  ·  ${run.valid_plans} planes válidos`}
             </Text>
           </View>
@@ -299,7 +319,7 @@ function AdminMetrics({ apiBaseUrl, onBack }: MetricsScreenProps) {
         setSlots((current) => {
           const kept = current.map((id) => (loaded.some((run) => run.run_id === id) ? id : null));
           if (kept.some(Boolean)) return kept;
-          return SERIES.map((_, index) => (index < 2 ? (loaded[index]?.run_id ?? null) : null));
+          return defaultSlots(loaded);
         });
       })
       .catch((reason: unknown) => {
@@ -351,7 +371,7 @@ function AdminMetrics({ apiBaseUrl, onBack }: MetricsScreenProps) {
       <ScreenHeader
         eyebrow="Solo administradores"
         title="Efectividad de los modelos"
-        subtitle="Resultados sobre el golden dataset. Elige hasta cuatro ejecuciones para compararlas."
+        subtitle="Resultados sobre el golden dataset. El baseline A sale seleccionado como referencia; añade hasta tres ejecuciones más. Las fichas de cada experimento están en docs/EXPERIMENTOS.md."
         actions={
           <>
             {onBack ? (
@@ -386,7 +406,7 @@ function AdminMetrics({ apiBaseUrl, onBack }: MetricsScreenProps) {
           return (
             <Chip
               key={run.run_id}
-              label={`${run.model} · ${run.run_id} · ${run.total_cases} casos`}
+              label={`${run.baseline ? "Baseline A · " : ""}${run.model} · ${run.run_id} · ${run.total_cases} casos`}
               selected={selected}
               disabled={!selected && !slots.includes(null)}
               onPress={() => toggleRun(run.run_id)}
@@ -401,7 +421,11 @@ function AdminMetrics({ apiBaseUrl, onBack }: MetricsScreenProps) {
 
       {comparison && comparison.common_cases > 0 && series.length > 0 ? (
         <View className="gap-5">
-          <Legend series={series} commonCases={comparison.common_cases} />
+          <Legend
+                series={series}
+                commonCases={comparison.common_cases}
+                baselineIds={new Set((runs ?? []).filter((run) => run.baseline).map((run) => run.run_id))}
+              />
           <View className="flex-row flex-wrap gap-3">
             {HEADLINES.map((id) => (
               <Headline

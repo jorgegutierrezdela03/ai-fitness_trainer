@@ -343,3 +343,6 @@ ejecución `baseline-A_test_C6`, con el hash del prompt `89ca33bed2c3…` y las 
   de evidencia.
 - La comparación definitiva se hace sobre estos 30 casos de test.
 - Cualquier ajuste del RAG se hace solo con los casos de desarrollo.
+
+Los experimentos posteriores, modelos nuevos incluidos, se registran en `docs/EXPERIMENTOS.md`,
+siempre frente a este baseline.

@@ -10,6 +10,8 @@ Construir una línea base reproducible que reciba un perfil de usuario y una pet
 
 La configuración congelada del baseline A (`qwen2.5:7b`, prompt v3, reglas de seguridad v2, contexto 8192) y cómo se eligió están en [`docs/BASELINE_SELECTION.md`](docs/BASELINE_SELECTION.md).
 
+Cada modelo o configuración nueva se compara con ese baseline y se documenta en [`docs/EXPERIMENTOS.md`](docs/EXPERIMENTOS.md), que explica el procedimiento y los comandos (`python -m evaluation.experiments`).
+
 > El baseline no recibe papers, fragmentos científicos recuperados, búsquedas web ni una base de conocimiento externa. El conocimiento paramétrico del propio modelo no puede eliminarse; por eso lo denominamos **LLM sin recuperación científica**.
 
 ## Alcance inicial

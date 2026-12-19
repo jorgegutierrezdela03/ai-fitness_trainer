@@ -17,6 +17,10 @@ export interface RunListItem {
   model: string;
   created_at: string | null;
   total_cases: number;
+  /** "dev" or "test", or null for runs made before the split existed. */
+  split?: string | null;
+  /** Frozen baseline A, the reference for every new configuration. */
+  baseline?: boolean;
 }
 
 export interface RunSummary extends RunListItem {

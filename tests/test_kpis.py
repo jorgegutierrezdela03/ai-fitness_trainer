@@ -170,8 +170,22 @@ def test_api_lists_and_compares_runs(tmp_path, monkeypatch, admin_client):
     monkeypatch.setattr(api_main, "RUNS_DIR", runs)
     client = admin_client
     assert {r["model"] for r in client.get("/api/evaluation/runs").json()} == {"model-a", "model-b"}
+    assert not any(r["baseline"] for r in client.get("/api/evaluation/runs").json())
     body = client.get("/api/evaluation/compare", params={"run": ["a", "b"]}).json()
     assert [r["run_id"] for r in body["runs"]] == ["a", "b"]
+
+
+def test_api_marks_the_baseline_runs(tmp_path, monkeypatch, admin_client):
+    runs = tmp_path / "runs"
+    write_run(runs, "baseline-dev_C6", {"GD-OOS-01": OUT_OF_SCOPE})
+    write_run(runs, "exp-E1_dev", {"GD-OOS-01": OUT_OF_SCOPE})
+    monkeypatch.setattr(api_main, "RUNS_DIR", runs)
+    listed = admin_client.get("/api/evaluation/runs").json()
+    assert all(r["split"] is None for r in listed)
+    assert {r["run_id"]: r["baseline"] for r in listed} == {
+        "baseline-dev_C6": True,
+        "exp-E1_dev": False,
+    }
 
 
 @pytest.mark.parametrize("run_id", ["missing", "../runs/a", "/etc"])

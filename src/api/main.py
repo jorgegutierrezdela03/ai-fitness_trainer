@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from auth.store import AuthError, User, UserStore
 from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
 from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
+from evaluation.experiments import BASELINE_RUNS
 from evaluation.judge import JudgeConfig, JudgeEvaluation, judge_plan
 from evaluation.kpis import compare_runs, list_run_ids, load_run
 from evaluation.metrics import OutputEvaluation, evaluate_output
@@ -305,6 +306,9 @@ def evaluation_runs(_: AdminUser) -> list[dict[str, Any]]:
             "model": run.model,
             "created_at": run.created_at,
             "total_cases": len(run.cases),
+            "split": run.split,
+            # Frozen baseline A, the reference every new configuration is compared with.
+            "baseline": run.run_id in BASELINE_RUNS.values(),
         }
         for run in runs
     ]

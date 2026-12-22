@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import api.main as api_main
-from baseline.generator import OllamaConfig, generate_session
+from baseline.generator import OpenRouterConfig, generate_session
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
@@ -23,7 +23,7 @@ def add(store, when, owner=OWNER):
         owner,
         SessionGenerationInput.model_validate(SAMPLE),
         TrainingPlanLLM.model_validate(PLAN),
-        "qwen2.5:7b",
+        "provider/generator-test",
         now=when,
     )
 
@@ -32,13 +32,13 @@ def fake_model(monkeypatch, response):
     import httpx
 
     def handler(request):
-        return httpx.Response(200, json={"message": {"content": json.dumps(response)}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(response)}}]})
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(
         api_main,
         "generate_session",
-        lambda session_input: generate_session(session_input, OllamaConfig(), client),
+        lambda session_input: generate_session(session_input, OpenRouterConfig(model="provider/generator-test"), client),
     )
 
 

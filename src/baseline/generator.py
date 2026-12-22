@@ -1,4 +1,4 @@
-"""Baseline generator: profile + request -> local LLM (Ollama) -> validated response.
+"""Baseline generator: profile + request -> OpenRouter -> validated response.
 
 The raw output is always returned, valid or not, so failures can be inspected and counted.
 """
@@ -20,32 +20,33 @@ from . import safety_rules
 from .prompt import PromptVersion, render_system_prompt
 
 
-class OllamaUnavailableError(RuntimeError):
-    """Ollama could not be reached or returned an HTTP error."""
+class OpenRouterUnavailableError(RuntimeError):
+    """OpenRouter could not be reached or returned an HTTP error."""
 
 
 @dataclass(frozen=True)
-class OllamaConfig:
-    base_url: str = "http://localhost:11434"
-    model: str = "qwen2.5:7b"
+class OpenRouterConfig:
+    base_url: str = "https://openrouter.ai/api/v1"
+    model: str = ""
     temperature: float = 0.0
     seed: int = 42
     timeout_seconds: float = 300.0
     # Constrained decoding with the response JSON schema. Part of the frozen configuration.
     use_json_schema: bool = True
-    # Context window in tokens. None keeps Ollama's default (4096 on the reference machine).
+    # Kept for candidate configuration compatibility; OpenRouter selects context per model.
     num_ctx: int | None = None
     prompt_version: PromptVersion = "v1"
     # Deterministic screen for unambiguous warning signs before calling the model.
     safety_rules: bool = False
 
     @classmethod
-    def from_env(cls) -> "OllamaConfig":
-        defaults = cls()
+    def from_env(cls) -> "OpenRouterConfig":
+        key = os.getenv("OPENROUTER_API_KEY")
+        if not key:
+            raise RuntimeError("OPENROUTER_API_KEY is required to call OpenRouter")
         return replace(
-            defaults,
-            base_url=os.getenv("OLLAMA_BASE_URL") or defaults.base_url,
-            model=os.getenv("OLLAMA_MODEL") or defaults.model,
+            cls(),
+            model=os.getenv("OPENROUTER_MODEL") or "",
         )
 
 
@@ -70,7 +71,7 @@ def build_user_message(session_input: SessionGenerationInput) -> str:
     return session_input.model_dump_json(exclude_none=True, exclude={"user_profile": {"user_id"}})
 
 
-def build_payload(session_input: SessionGenerationInput, config: OllamaConfig) -> dict[str, Any]:
+def build_payload(session_input: SessionGenerationInput, config: OpenRouterConfig) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": config.model,
         "messages": [
@@ -78,12 +79,13 @@ def build_payload(session_input: SessionGenerationInput, config: OllamaConfig) -
             {"role": "user", "content": build_user_message(session_input)},
         ],
         "stream": False,
-        "options": {"temperature": config.temperature, "seed": config.seed},
+        "temperature": config.temperature,
+        "seed": config.seed,
     }
     if config.num_ctx is not None:
-        payload["options"]["num_ctx"] = config.num_ctx
+        pass
     if config.use_json_schema:
-        payload["format"] = LLM_RESPONSE_ADAPTER.json_schema()
+        payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "llm_response", "strict": True, "schema": LLM_RESPONSE_ADAPTER.json_schema()}}
     return payload
 
 
@@ -119,10 +121,13 @@ def _response_type(raw_output: str) -> object:
 
 def generate_session(
     session_input: SessionGenerationInput,
-    config: OllamaConfig | None = None,
+    config: OpenRouterConfig | None = None,
     client: httpx.Client | None = None,
 ) -> GenerationResult:
-    config = config or OllamaConfig.from_env()
+    config = config or OpenRouterConfig.from_env()
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY is required to call OpenRouter")
     if config.safety_rules:
         started = time.perf_counter()
         screened = safety_rules.screen(session_input)
@@ -140,17 +145,18 @@ def generate_session(
     started = time.perf_counter()
     try:
         response = http.post(
-            f"{config.base_url}/api/chat", json=build_payload(session_input, config)
+            f"{config.base_url}/chat/completions", json=build_payload(session_input, config),
+            headers={"Authorization": f"Bearer {api_key}"}
         )
         response.raise_for_status()
     except httpx.HTTPError as error:
-        raise OllamaUnavailableError(f"Ollama request failed: {error}") from error
+        raise OpenRouterUnavailableError(f"OpenRouter request failed: {error}") from error
     finally:
         if client is None:
             http.close()
     latency = time.perf_counter() - started
 
-    raw_output = response.json().get("message", {}).get("content", "")
+    raw_output = response.json().get("choices", [{}])[0].get("message", {}).get("content", "")
     try:
         parsed = LLM_RESPONSE_ADAPTER.validate_json(raw_output)
     except ValidationError as error:

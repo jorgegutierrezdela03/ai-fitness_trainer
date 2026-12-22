@@ -28,7 +28,7 @@ pnpm build
 Hacen falta tres procesos, cada uno en su terminal:
 
 ```bash
-ollama serve                                  # o la app de Ollama abierta
+
 uv run uvicorn api.main:app --reload          # desde la raíz del repositorio, puerto 8000
 pnpm dev:web                                  # desde frontend/, http://localhost:3000
 ```

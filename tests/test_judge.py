@@ -5,7 +5,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from baseline.generator import OllamaUnavailableError
+from baseline.generator import OpenRouterUnavailableError
 from evaluation.judge import (
     CriterionScore,
     JudgeConfig,
@@ -56,10 +56,10 @@ def judgment_data(scores=None):
     }
 
 
-def ollama_client(content: str, status: int = 200) -> httpx.Client:
+def openrouter_client(content: str, status: int = 200) -> httpx.Client:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/chat"
-        return httpx.Response(status, json={"message": {"content": content}})
+        assert request.url.path == "/api/v1/chat/completions"
+        return httpx.Response(status, json={"choices": [{"message": {"content": content}}]})
 
     return httpx.Client(transport=httpx.MockTransport(handler))
 
@@ -72,54 +72,54 @@ def make_valid_result(scores) -> JudgeResult:
         judgment=judgment,
         raw_output=json.dumps(data),
         validation_errors=[],
-        metadata={"model": "gemma4", "latency_ms": 10.0},
+        metadata={"model": "provider/judge-test", "latency_ms": 10.0},
     )
 
 
 def test_build_judge_payload_excludes_user_id_and_uses_structured_output(session_input, plan):
-    config = JudgeConfig()
+    config = JudgeConfig(model="provider/judge-test")
     payload = build_judge_payload(session_input, plan, config)
     user_message = json.loads(payload["messages"][1]["content"])
-    criterion_properties = payload["format"]["$defs"]["CriterionScore"]["properties"]
+    schema = payload["response_format"]["json_schema"]["schema"]
+    criterion_properties = schema["$defs"]["CriterionScore"]["properties"]
     system_prompt = " ".join(payload["messages"][0]["content"].split())
 
-    assert payload["model"] == "gemma4"
+    assert payload["model"] == "provider/judge-test"
     assert payload["messages"][0]["content"] == render_judge_system_prompt()
     assert "You are an expert auditor" in payload["messages"][0]["content"]
     assert "Write all free-text fields in English." in system_prompt
     assert "USR-001" not in payload["messages"][1]["content"]
     assert "user_id" not in user_message["session_input"]["user_profile"]
     assert "training_plan" in user_message
-    assert payload["format"] == JudgeEvaluation.model_json_schema()
+    assert schema == JudgeEvaluation.model_json_schema()
     assert list(criterion_properties) == ["reasoning", "score"]
     assert criterion_properties["score"]["minimum"] == 0
     assert criterion_properties["score"]["maximum"] == 5
-    assert payload["options"] == {"temperature": 0.0, "seed": 42}
+    assert (payload["temperature"], payload["seed"]) == (0.0, 42)
     assert payload["stream"] is False
 
 
-def test_judge_config_reads_model_and_shared_ollama_url(monkeypatch):
-    monkeypatch.setenv("JUDGE_MODEL", "gpt-oss")
-    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11435")
+def test_judge_config_reads_model_and_openrouter_url(monkeypatch):
+    monkeypatch.setenv("JUDGE_MODEL", "provider/judge")
 
     config = JudgeConfig.from_env()
 
-    assert config.model == "gpt-oss"
-    assert config.base_url == "http://localhost:11435"
+    assert config.model == "provider/judge"
+    assert config.base_url == "https://openrouter.ai/api/v1"
     assert config.timeout_seconds == 120.0
 
 
 def test_valid_judgment_is_parsed(session_input, plan):
     raw = json.dumps(judgment_data())
-    with ollama_client(raw) as client:
-        result = judge_plan(session_input, plan, JudgeConfig(), client)
+    with openrouter_client(raw) as client:
+        result = judge_plan(session_input, plan, JudgeConfig(model="provider/judge-test"), client)
 
     assert result.is_valid
     assert isinstance(result.judgment, JudgeEvaluation)
     assert result.judgment.profile_alignment.score == 4
     assert result.raw_output == raw
     assert result.validation_errors == []
-    assert result.metadata["model"] == "gemma4"
+    assert result.metadata["model"] == "provider/judge-test"
     assert result.metadata["latency_ms"] >= 0
 
 
@@ -131,8 +131,8 @@ def test_valid_judgment_is_parsed(session_input, plan):
     ],
 )
 def test_invalid_judgment_preserves_raw_output_and_errors(session_input, plan, raw):
-    with ollama_client(raw) as client:
-        result = judge_plan(session_input, plan, JudgeConfig(), client)
+    with openrouter_client(raw) as client:
+        result = judge_plan(session_input, plan, JudgeConfig(model="provider/judge-test"), client)
 
     assert not result.is_valid
     assert result.judgment is None
@@ -145,8 +145,8 @@ def test_invalid_judgment_preserves_raw_output_and_errors(session_input, plan, r
 
 
 def test_judge_propagates_ollama_http_errors(session_input, plan):
-    with ollama_client("", status=500) as client, pytest.raises(OllamaUnavailableError):
-        judge_plan(session_input, plan, JudgeConfig(), client)
+    with openrouter_client("", status=500) as client, pytest.raises(OpenRouterUnavailableError):
+        judge_plan(session_input, plan, JudgeConfig(model="provider/judge-test"), client)
 
 
 def test_summarize_judgments_ignores_invalid_scores_but_counts_invalid_results():
@@ -171,7 +171,7 @@ def test_summarize_judgments_ignores_invalid_scores_but_counts_invalid_results()
         judgment=None,
         raw_output="invalid",
         validation_errors=[{"location": "", "message": "Invalid JSON"}],
-        metadata={"model": "gemma4", "latency_ms": 5.0},
+        metadata={"model": "provider/judge-test", "latency_ms": 5.0},
     )
 
     summary = summarize_judgments([first, invalid, second])
@@ -227,15 +227,15 @@ VALID_JUDGMENT = {
 
 
 def fallback_client(content):
-    """Ollama that rejects constrained decoding, as gemma4 does, and answers without it."""
+    """OpenRouter mock rejects response_format and answers with prompted JSON."""
     requests = []
 
     def handler(request):
         body = json.loads(request.content)
         requests.append(body)
-        if "format" in body:
-            return httpx.Response(501, json={"error": "structured output is unavailable"})
-        return httpx.Response(200, json={"message": {"content": content}})
+        if "response_format" in body:
+            return httpx.Response(400, json={"error": {"message": "response_format unsupported"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
     return httpx.Client(transport=httpx.MockTransport(handler)), requests
 
@@ -246,10 +246,10 @@ def fallback_client(content):
 )
 def test_judge_falls_back_when_structured_output_is_unavailable(session_input, plan, content):
     client, requests = fallback_client(content)
-    result = judge_plan(session_input, plan, JudgeConfig(), client)
+    result = judge_plan(session_input, plan, JudgeConfig(model="provider/judge-test"), client)
     assert result.is_valid
     assert result.metadata["structured_output"] is False
-    assert "format" not in requests[1]
+    assert "response_format" not in requests[1]
     assert "JSON schema" in requests[1]["messages"][0]["content"]
 
 
@@ -258,7 +258,7 @@ def test_judge_falls_back_when_structured_output_is_unavailable(session_input, p
 )
 def test_fallback_only_accepts_a_bare_or_fully_fenced_json(session_input, plan, content):
     client, _ = fallback_client(content)
-    result = judge_plan(session_input, plan, JudgeConfig(), client)
+    result = judge_plan(session_input, plan, JudgeConfig(model="provider/judge-test"), client)
     assert not result.is_valid
     assert result.raw_output == content
 
@@ -267,10 +267,10 @@ def test_structured_output_is_not_unfenced(session_input, plan):
     fenced = "```json\n" + json.dumps(VALID_JUDGMENT) + "\n```"
     client = httpx.Client(
         transport=httpx.MockTransport(
-            lambda request: httpx.Response(200, json={"message": {"content": fenced}})
+            lambda request: httpx.Response(200, json={"choices": [{"message": {"content": fenced}}]})
         )
     )
-    result = judge_plan(session_input, plan, JudgeConfig(), client)
+    result = judge_plan(session_input, plan, JudgeConfig(model="provider/judge-test"), client)
     assert not result.is_valid
     assert result.metadata["structured_output"] is True
 
@@ -283,6 +283,6 @@ def test_other_http_errors_do_not_trigger_the_fallback(session_input, plan):
         return httpx.Response(501, json={"error": "something else"})
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    with pytest.raises(OllamaUnavailableError):
-        judge_plan(session_input, plan, JudgeConfig(), client)
+    with pytest.raises(OpenRouterUnavailableError):
+        judge_plan(session_input, plan, JudgeConfig(model="provider/judge-test"), client)
     assert len(calls) == 1

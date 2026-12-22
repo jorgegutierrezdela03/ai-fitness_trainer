@@ -14,7 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from auth.store import AuthError, User, UserStore
-from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
+from baseline.generator import OpenRouterConfig, OpenRouterUnavailableError, generate_session
 from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
 from evaluation.judge import JudgeConfig, JudgeEvaluation, judge_plan
 from evaluation.kpis import compare_runs, list_run_ids, load_run
@@ -121,27 +121,18 @@ class JudgeResponse(BaseModel):
     metadata: dict[str, Any]
 
 
-def _installed(model: str, names: set[str]) -> bool:
-    # Ollama lists a model pulled without a tag as "<name>:latest".
-    return model in names or f"{model}:latest" in names
-
-
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    config = OllamaConfig.from_env()
-    judge = JudgeConfig.from_env()
-    try:
-        tags = httpx.get(f"{config.base_url}/api/tags", timeout=3).json()
-    except httpx.HTTPError:
-        tags = None
-    names = {item.get("name") for item in (tags or {}).get("models", [])}
+    configured = bool(os.getenv("OPENROUTER_API_KEY"))
+    config = OpenRouterConfig(model=os.getenv("OPENROUTER_MODEL", ""))
+    judge = JudgeConfig(model=os.getenv("JUDGE_MODEL", ""))
     return {
         "api": "ok",
-        "ollama": "ok" if tags is not None else "unreachable",
+        "openrouter": "configured" if configured else "missing_api_key",
         "model": config.model,
-        "model_available": _installed(config.model, names),
+        "model_available": configured and bool(config.model),
         "judge_model": judge.model,
-        "judge_model_available": _installed(judge.model, names),
+        "judge_model_available": configured and bool(judge.model),
     }
 
 
@@ -250,7 +241,7 @@ def create_session(
 ) -> SessionResponse:
     try:
         result = generate_session(payload)
-    except OllamaUnavailableError as error:
+    except OpenRouterUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
     evaluation = evaluate_output(result.raw_output, session_input=payload)
@@ -308,7 +299,7 @@ def judge_session(payload: JudgeRequest, _: AdminUser) -> JudgeResponse:
     """Scores a validated plan with a second local model. Report only: the plan is not changed."""
     try:
         result = judge_plan(payload.session_input, payload.plan)
-    except OllamaUnavailableError as error:
+    except OpenRouterUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     return JudgeResponse(
         is_valid=result.is_valid,

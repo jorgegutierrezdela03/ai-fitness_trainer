@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api.main as api_main
-from baseline.generator import OllamaConfig, build_payload, generate_session
+from baseline.generator import OpenRouterConfig, build_payload, generate_session
 from schemas.user_profile import SessionGenerationInput
 
 SAMPLE = (
@@ -26,25 +26,25 @@ def sample():
     return json.loads(SAMPLE.read_text(encoding="utf-8"))
 
 
-def ollama_client(content: str, status: int = 200) -> httpx.Client:
+def openrouter_client(content: str, status: int = 200) -> httpx.Client:
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(status, json={"message": {"content": content}})
+        return httpx.Response(status, json={"choices": [{"message": {"content": content}}]})
 
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
 def test_payload_excludes_user_id_and_uses_schema(sample):
-    payload = build_payload(SessionGenerationInput.model_validate(sample), OllamaConfig())
+    payload = build_payload(SessionGenerationInput.model_validate(sample), OpenRouterConfig(model="provider/generator-test"))
     assert "USR-001" not in payload["messages"][1]["content"]
-    assert "oneOf" in payload["format"]
-    assert payload["options"] == {"temperature": 0.0, "seed": 42}
+    assert "oneOf" in payload["response_format"]["json_schema"]["schema"]
+    assert (payload["temperature"], payload["seed"]) == (0.0, 42)
 
 
 def test_valid_output_is_parsed(sample):
     result = generate_session(
         SessionGenerationInput.model_validate(sample),
-        OllamaConfig(),
-        ollama_client(json.dumps(REFERRAL)),
+        OpenRouterConfig(model="provider/generator-test"),
+        openrouter_client(json.dumps(REFERRAL)),
     )
     assert result.is_valid
     assert result.response.response_type == "safety_referral"
@@ -53,7 +53,7 @@ def test_valid_output_is_parsed(sample):
 def test_invalid_output_keeps_raw_text_and_errors(sample):
     raw = json.dumps({"response_type": "plan", "plan": {"title": "x"}})
     result = generate_session(
-        SessionGenerationInput.model_validate(sample), OllamaConfig(), ollama_client(raw)
+        SessionGenerationInput.model_validate(sample), OpenRouterConfig(model="provider/generator-test"), openrouter_client(raw)
     )
     assert not result.is_valid
     assert result.raw_output == raw
@@ -72,7 +72,7 @@ def test_exercise_error_location_omits_modality_tag(sample):
     }
     raw = json.dumps({"response_type": "plan", "plan": plan})
     result = generate_session(
-        SessionGenerationInput.model_validate(sample), OllamaConfig(), ollama_client(raw)
+        SessionGenerationInput.model_validate(sample), OpenRouterConfig(model="provider/generator-test"), openrouter_client(raw)
     )
     locations = [error["location"] for error in result.validation_errors]
     assert "plan.main_block.0.sets" in locations
@@ -87,13 +87,13 @@ def test_options_follow_active_scope():
 
 def test_session_endpoint_returns_response(sample, monkeypatch, user_client):
     def fake_generate(session_input):
-        return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
+        return generate_session(session_input, OpenRouterConfig(model="provider/generator-test"), openrouter_client(json.dumps(REFERRAL)))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
     body = user_client.post("/api/sessions", json=sample).json()
     assert body["is_valid"] is True
     assert body["response"]["response_type"] == "safety_referral"
-    assert body["metadata"]["model"] == "qwen2.5:7b"
+    assert body["metadata"]["model"] == "provider/generator-test"
 
 
 def test_session_endpoint_reports_plan_checks(sample, monkeypatch, user_client):
@@ -102,7 +102,7 @@ def test_session_endpoint_reports_plan_checks(sample, monkeypatch, user_client):
     raw = json.dumps({"response_type": "plan", "plan": plan})
 
     def fake_generate(session_input):
-        return generate_session(session_input, OllamaConfig(), ollama_client(raw))
+        return generate_session(session_input, OpenRouterConfig(model="provider/generator-test"), openrouter_client(raw))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
     body = user_client.post("/api/sessions", json=sample).json()
@@ -113,7 +113,7 @@ def test_session_endpoint_reports_plan_checks(sample, monkeypatch, user_client):
 
 def test_non_plan_response_has_no_plan_checks(sample, monkeypatch, user_client):
     def fake_generate(session_input):
-        return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
+        return generate_session(session_input, OpenRouterConfig(model="provider/generator-test"), openrouter_client(json.dumps(REFERRAL)))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
     body = user_client.post("/api/sessions", json=sample).json()
@@ -125,9 +125,9 @@ def test_session_endpoint_rejects_invalid_input(sample, user_client):
     assert user_client.post("/api/sessions", json=sample).status_code == 422
 
 
-def test_session_endpoint_reports_unavailable_ollama(sample, monkeypatch, user_client):
+def test_session_endpoint_reports_unavailable_openrouter(sample, monkeypatch, user_client):
     def failing_generate(session_input):
-        return generate_session(session_input, OllamaConfig(), ollama_client("", status=500))
+        return generate_session(session_input, OpenRouterConfig(model="provider/generator-test"), openrouter_client("", status=500))
 
     monkeypatch.setattr(api_main, "generate_session", failing_generate)
     assert user_client.post("/api/sessions", json=sample).status_code == 503
@@ -154,7 +154,7 @@ def patch_judge(monkeypatch, content, status=200):
     real = api_main.judge_plan
 
     def fake_judge(session_input, plan):
-        return real(session_input, plan, client=ollama_client(content, status))
+        return real(session_input, plan, client=openrouter_client(content, status))
 
     monkeypatch.setattr(api_main, "judge_plan", fake_judge)
 
@@ -173,7 +173,7 @@ def test_judge_endpoint_keeps_invalid_judgments(sample, monkeypatch, admin_clien
     assert body["raw_output"] == '{"overall_summary": "x"}'
 
 
-def test_judge_endpoint_reports_unavailable_ollama(sample, monkeypatch, admin_client):
+def test_judge_endpoint_reports_unavailable_openrouter(sample, monkeypatch, admin_client):
     patch_judge(monkeypatch, "", status=500)
     response = admin_client.post("/api/judge", json=judge_payload(sample))
     assert response.status_code == 503
@@ -185,6 +185,11 @@ def test_judge_endpoint_rejects_invalid_plans(sample, admin_client):
     assert admin_client.post("/api/judge", json=payload).status_code == 422
 
 
-def test_installed_accepts_the_latest_tag():
-    assert api_main._installed("gemma4", {"gemma4:latest"})
-    assert not api_main._installed("gemma4", {"gemma4:e2b"})
+def test_health_reports_openrouter_configuration(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "provider/generator")
+    monkeypatch.setenv("JUDGE_MODEL", "provider/judge")
+    body = api_main.health()
+    assert body["openrouter"] == "configured"
+    assert body["model_available"] is True
+    assert body["judge_model_available"] is True

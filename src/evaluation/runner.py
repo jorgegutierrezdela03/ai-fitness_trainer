@@ -15,8 +15,8 @@ from pydantic import ValidationError
 from baseline.configs import CANDIDATES
 from baseline.generator import (
     GenerationResult,
-    OllamaConfig,
-    OllamaUnavailableError,
+    OpenRouterConfig,
+    OpenRouterUnavailableError,
     generate_session,
 )
 from baseline.prompt import prompt_sha256
@@ -172,9 +172,9 @@ def generate_run(
     if config_name is not None:
         if config_name not in CANDIDATES:
             raise ValueError(f"Unknown config {config_name}; choose one of {sorted(CANDIDATES)}.")
-        config = replace(CANDIDATES[config_name], base_url=OllamaConfig.from_env().base_url)
+        config = replace(CANDIDATES[config_name], base_url=OpenRouterConfig.from_env().base_url)
     else:
-        config = OllamaConfig.from_env()
+        config = OpenRouterConfig.from_env()
     if model is not None:
         config = replace(config, model=model)
     selected_run_id = _safe_run_id(run_id or _generated_run_id(config.model))
@@ -225,7 +225,7 @@ def generate_run(
                 },
                 "error": None,
             }
-        except OllamaUnavailableError as error:
+        except OpenRouterUnavailableError as error:
             record = {
                 "case_id": case_id,
                 "category": category,
@@ -372,7 +372,7 @@ def evaluate_run(
                     raise ValueError(f"Expected a validated plan for case {case_id}.")
                 try:
                     judgment = judge_plan(session_input, parsed.plan, judge_config)
-                except OllamaUnavailableError as error:
+                except OpenRouterUnavailableError as error:
                     judge_error = str(error)
 
             record = _evaluation_record(

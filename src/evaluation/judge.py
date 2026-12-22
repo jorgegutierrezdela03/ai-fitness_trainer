@@ -1,4 +1,4 @@
-"""Local Ollama-based qualitative evaluation for validated training plans."""
+"""OpenRouter-based qualitative evaluation for validated training plans."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from baseline.generator import OllamaUnavailableError, build_user_message
+from baseline.generator import OpenRouterUnavailableError, build_user_message
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
@@ -45,8 +45,8 @@ class JudgeEvaluation(StrictJudgeModel):
 
 @dataclass(frozen=True)
 class JudgeConfig:
-    base_url: str = "http://localhost:11434"
-    model: str = "gemma4"
+    base_url: str = "https://openrouter.ai/api/v1"
+    model: str = ""
     temperature: float = 0.0
     seed: int = 42
     timeout_seconds: float = 120.0
@@ -55,8 +55,7 @@ class JudgeConfig:
     def from_env(cls) -> "JudgeConfig":
         defaults = cls()
         return cls(
-            base_url=os.getenv("OLLAMA_BASE_URL") or defaults.base_url,
-            model=os.getenv("JUDGE_MODEL") or defaults.model,
+            model=os.getenv("JUDGE_MODEL") or "",
         )
 
 
@@ -79,7 +78,6 @@ class JudgeSummary:
     safety_and_compatibility_mean: float | None
 
 
-# Ollama's answer when a model cannot use constrained decoding (e.g., gemma4 on 0.40).
 STRUCTURED_OUTPUT_UNAVAILABLE = "structured output is unavailable"
 # The whole answer is one ```json fenced block: the only wrapper accepted without the schema.
 FENCED_JSON = re.compile(r"\A\s*```(?:json)?\s*\n(.*)\n\s*```\s*\Z", re.DOTALL)
@@ -121,18 +119,19 @@ def build_judge_payload(
             {"role": "user", "content": user_content},
         ],
         "stream": False,
-        "options": {"temperature": config.temperature, "seed": config.seed},
+        "temperature": config.temperature,
+        "seed": config.seed,
     }
     if structured_output:
-        payload["format"] = JudgeEvaluation.model_json_schema()
+        payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "judge_evaluation", "strict": True, "schema": JudgeEvaluation.model_json_schema()}}
     return payload
 
 
 def _post(
-    http: httpx.Client, url: str, payload: dict[str, Any]
+    http: httpx.Client, url: str, payload: dict[str, Any], api_key: str
 ) -> tuple[httpx.Response | None, httpx.HTTPError | None]:
     try:
-        response = http.post(url, json=payload)
+        response = http.post(url, json=payload, headers={"Authorization": f"Bearer {api_key}"})
         response.raise_for_status()
     except httpx.HTTPError as error:
         return None, error
@@ -142,7 +141,8 @@ def _post(
 def _unsupported_structured_output(error: httpx.HTTPError) -> bool:
     if not isinstance(error, httpx.HTTPStatusError):
         return False
-    return STRUCTURED_OUTPUT_UNAVAILABLE in error.response.text
+    body = error.response.text.lower()
+    return STRUCTURED_OUTPUT_UNAVAILABLE in body or "response_format" in body and "unsupported" in body
 
 
 def _validation_errors(error: ValidationError) -> list[dict[str, str]]:
@@ -163,19 +163,22 @@ def judge_plan(
 ) -> JudgeResult:
     config = config or JudgeConfig.from_env()
     http = client or httpx.Client(timeout=config.timeout_seconds)
-    url = f"{config.base_url}/api/chat"
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY is required to call OpenRouter")
+    url = f"{config.base_url}/chat/completions"
     structured_output = True
     started = time.perf_counter()
     try:
-        response, error = _post(http, url, build_judge_payload(session_input, plan, config))
+        response, error = _post(http, url, build_judge_payload(session_input, plan, config), api_key)
         if error is not None and _unsupported_structured_output(error):
             # Same request with the schema in the prompt; the answer is still validated.
             structured_output = False
             response, error = _post(
-                http, url, build_judge_payload(session_input, plan, config, structured_output)
+                http, url, build_judge_payload(session_input, plan, config, structured_output), api_key
             )
         if error is not None or response is None:
-            raise OllamaUnavailableError(f"Ollama judge request failed: {error}") from error
+            raise OpenRouterUnavailableError(f"OpenRouter judge request failed: {error}") from error
     finally:
         if client is None:
             http.close()
@@ -186,7 +189,7 @@ def judge_plan(
         "structured_output": structured_output,
     }
 
-    raw_output = response.json().get("message", {}).get("content", "")
+    raw_output = response.json().get("choices", [{}])[0].get("message", {}).get("content", "")
     try:
         judgment = JudgeEvaluation.model_validate_json(
             raw_output if structured_output else _unfence(raw_output)

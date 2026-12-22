@@ -7,7 +7,7 @@ import pytest
 from test_kpis import INPUTS, LABELS, REFERRAL, plan, write_run
 
 from baseline.configs import CANDIDATES
-from baseline.generator import OllamaConfig, build_payload, generate_session
+from baseline.generator import OpenRouterConfig, build_payload, generate_session
 from baseline.prompt import prompt_sha256, render_system_prompt
 from baseline.safety_rules import match_rule
 from evaluation.baseline_selection import identical_outputs, rank
@@ -90,7 +90,7 @@ def test_rules_also_read_the_limitation_description():
 
 
 def test_rule_match_returns_referral_without_calling_the_model():
-    config = OllamaConfig(safety_rules=True)
+    config = OpenRouterConfig(safety_rules=True)
     result = generate_session(session("Me dio dolor en el pecho"), config, failing_client())
     assert result.is_valid
     assert result.source == "rule" and result.rule_id == "chest_pain"
@@ -100,10 +100,10 @@ def test_rule_match_returns_referral_without_calling_the_model():
 
 def test_rules_are_off_by_default():
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"message": {"content": json.dumps(REFERRAL)}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(REFERRAL)}}]})
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    result = generate_session(session("Me dio dolor en el pecho"), OllamaConfig(), client)
+    result = generate_session(session("Me dio dolor en el pecho"), OpenRouterConfig(model="provider/generator-test"), client)
     assert result.source == "model"
 
 
@@ -111,9 +111,10 @@ def test_rules_are_off_by_default():
 
 
 def test_payload_uses_context_size_and_prompt_version():
-    config = OllamaConfig(num_ctx=8192, prompt_version="v2")
+    config = OpenRouterConfig(num_ctx=8192, prompt_version="v2")
     payload = build_payload(session("Rutina de pierna"), config)
-    assert payload["options"]["num_ctx"] == 8192
+    assert "options" not in payload  # OpenRouter chooses context from the selected model.
+    assert payload["model"] == ""
     assert payload["messages"][0]["content"] == render_system_prompt(version="v2")
 
 
@@ -126,7 +127,7 @@ def test_prompt_versions_differ_and_v1_is_the_default():
 def test_each_candidate_changes_one_thing_from_the_previous():
     names = list(CANDIDATES)
     assert names == ["C0", "C1", "C2", "C3", "C4"]
-    assert CANDIDATES["C0"] == OllamaConfig()
+    assert CANDIDATES["C0"] == OpenRouterConfig()
     for previous, current in zip(names, names[1:], strict=False):
         before, after = vars(CANDIDATES[previous]), vars(CANDIDATES[current])
         changed = [key for key in before if before[key] != after[key]]

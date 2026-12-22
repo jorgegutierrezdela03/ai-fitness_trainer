@@ -193,7 +193,7 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
   const modelProblem =
     health === null
       ? null
-      : health.ollama !== "ok"
+      : health.openrouter !== "configured"
         ? "Ollama no responde. Arráncalo con `ollama serve` o la app de Ollama."
         : !health.model_available
           ? `El modelo ${health.model} no está descargado. Ejecuta \`ollama pull ${health.model}\`.`
@@ -421,7 +421,7 @@ export function TrainerScreen({ apiBaseUrl, onOpenMetrics, onOpenCalendar }: Tra
                 </Button>
                 {isGenerating ? (
                   <Text className="text-center text-xs text-slate-500 dark:text-slate-400">
-                    El modelo local puede tardar hasta un minuto.
+                    La generaci�n puede tardar hasta un minuto.
                   </Text>
                 ) : null}
                 {submitted && !isValid ? (

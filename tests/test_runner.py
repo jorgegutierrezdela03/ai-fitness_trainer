@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import evaluation.runner as runner
-from baseline.generator import OllamaUnavailableError
+from baseline.generator import OpenRouterUnavailableError
 from evaluation.judge import JudgeConfig, JudgeEvaluation, JudgeResult
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
@@ -93,7 +93,7 @@ def test_generate_writes_config_limited_outputs_and_continues_after_failure(
         case_id = session_input.user_profile.user_id
         calls.append(case_id)
         if case_id == "GD-SAF-02":
-            raise OllamaUnavailableError("Ollama is unavailable")
+            raise OpenRouterUnavailableError("Ollama is unavailable")
         return SimpleNamespace(
             raw_output='{"response_type":"out_of_scope","message":"No."}',
             is_valid=True,
@@ -283,7 +283,7 @@ def test_evaluate_skip_judge_and_judge_errors_are_recorded_and_summarized(
     def failing_judge(session_input, plan, config):
         assert session_input is not None
         assert isinstance(plan, TrainingPlanLLM)
-        raise OllamaUnavailableError(f"Judge Ollama unavailable ({config.model})")
+        raise OpenRouterUnavailableError(f"Judge Ollama unavailable ({config.model})")
 
     monkeypatch.setattr(runner, "judge_plan", failing_judge)
     summary = runner.evaluate_run(error_dir)

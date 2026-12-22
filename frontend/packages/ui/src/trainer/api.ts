@@ -114,7 +114,7 @@ export interface FormOptions {
 
 export interface HealthStatus {
   api: string;
-  ollama: "ok" | "unreachable";
+  openrouter: "configured" | "missing_api_key";
   model: string;
   model_available: boolean;
   judge_model: string;

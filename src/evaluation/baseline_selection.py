@@ -11,7 +11,7 @@ always wins over a lower one, and ties go to the candidate with fewer changes (l
 
 A candidate whose median latency exceeds MAX_MEDIAN_LATENCY_SECONDS is not eligible.
 
-    python -m evaluation.baseline_selection data/evaluation/runs/dev_C0 data/evaluation/runs/dev_C1
+    python -m evaluation.baseline_selection data/evaluation/runs/dev_C0 data/evaluation/runs/dev_harness
 """
 
 import argparse

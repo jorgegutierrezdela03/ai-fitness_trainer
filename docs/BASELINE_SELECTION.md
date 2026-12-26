@@ -58,14 +58,10 @@ respecto a la anterior.
 
 | ID | Cambio respecto a la anterior | Motivo |
 |---|---|---|
-| C0 | — (`qwen2.5:7b`, T=0, semilla 42, esquema JSON, contexto por defecto, prompt v1) | Configuración usada hasta ahora |
-| C1 | `num_ctx=8192` | El RAG la necesitará y tiene que ser igual en las dos condiciones. Con el prompt actual (unos 1.030 tokens de entrada y 750 de salida) no se esperan cambios |
-| C2 | Prompt v2 | Fallos del piloto: ejercicios genéricos, duración copiada del tiempo disponible y un plan ante una señal de alarma (SAF-02) |
-| C3 | Reglas de seguridad deterministas (`safety-rules-v1`) | Garantizar la derivación ante señales inequívocas |
-| C4 | Modelo `llama3.1:8b` | Saber si los límites son del modelo o del sistema |
+| C0 | Configuración actual de generación, modelo configurado y prompt v2 | Baseline vigente |
 
-C0 se ejecuta dos veces para comprobar si, con T=0 y semilla fija, la generación es
-determinista. Si lo es, no hace falta repetir el resto de configuraciones.
+Por ahora solo se registra C0 como baseline vigente. Cuando se implemente el Harness, se
+añadirá como una condición comparativa separada.
 
 **Prompt v2** (`src/prompts/base_system_prompt_v2.md`). El v1 no se modifica. El v2 añade tres
 cosas:
@@ -77,6 +73,8 @@ cosas:
   la duración (unos 4 s por repetición, 1 minuto de preparación por ejercicio, 8 minutos de
   calentamiento y 5 de vuelta a la calma). Son la definición de duración del sistema, no un
   atajo hacia la métrica, y así queda declarado.
+- Explica cómo interpretar objetivos, petición de sesión, estilo preferido, equipo limitado,
+  limitaciones físicas, ejercicios a evitar y duración disponible.
 
 **Reglas de seguridad** (`src/baseline/safety_rules.py`):
 
@@ -121,7 +119,7 @@ señalará cuando ocurra, pero el criterio no se modifica.
 python -m evaluation.splits                  # 1. Partición (ya generada)
 scripts/baseline_selection_dev.sh            # 2. Seis ejecuciones de desarrollo, reanudables
 PYTHONPATH=src python -m evaluation.baseline_selection \
-  data/evaluation/runs/baseline-dev_C{0,1,2,3,4}   # 3. Ranking
+  data/evaluation/runs/baseline-dev_C0            # 3. Ranking
 # 4. Juez sobre las finalistas (si hace falta desempatar)
 # 5. Congelar la ganadora como valor por defecto de OllamaConfig
 # 6. Ejecutar la ganadora una sola vez sobre test, con juez → baseline A

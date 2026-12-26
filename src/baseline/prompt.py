@@ -16,11 +16,11 @@ PROMPT_PATH = PROMPT_FILES["v1"]
 SCOPE_PLACEHOLDER = "{{ACTIVE_SCOPE}}"
 
 
-def render_system_prompt(scope: TrainingScope = ACTIVE_SCOPE, version: PromptVersion = "v1") -> str:
+def render_system_prompt(scope: TrainingScope = ACTIVE_SCOPE, version: PromptVersion = "v2") -> str:
     template = PROMPT_FILES[version].read_text(encoding="utf-8")
     return template.replace(SCOPE_PLACEHOLDER, scope.to_prompt_section())
 
 
-def prompt_sha256(version: PromptVersion = "v1", scope: TrainingScope = ACTIVE_SCOPE) -> str:
+def prompt_sha256(version: PromptVersion = "v2", scope: TrainingScope = ACTIVE_SCOPE) -> str:
     """Hash of the rendered prompt, recorded with each run to identify the exact text used."""
     return hashlib.sha256(render_system_prompt(scope, version).encode("utf-8")).hexdigest()

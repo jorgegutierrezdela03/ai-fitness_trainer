@@ -35,7 +35,7 @@ class OpenRouterConfig:
     use_json_schema: bool = True
     # Kept for candidate configuration compatibility; OpenRouter selects context per model.
     num_ctx: int | None = None
-    prompt_version: PromptVersion = "v1"
+    prompt_version: PromptVersion = "v2"
     # Deterministic screen for unambiguous warning signs before calling the model.
     safety_rules: bool = False
 

@@ -118,15 +118,17 @@ def test_payload_uses_context_size_and_prompt_version():
     assert payload["messages"][0]["content"] == render_system_prompt(version="v2")
 
 
-def test_prompt_versions_differ_and_v1_is_the_default():
-    assert render_system_prompt() == render_system_prompt(version="v1")
+def test_prompt_versions_differ_and_v2_is_the_default():
+    assert render_system_prompt() == render_system_prompt(version="v2")
     assert prompt_sha256("v1") != prompt_sha256("v2")
     assert "Session Construction Rules" in render_system_prompt(version="v2")
+    assert "Interpreting the User Profile" in render_system_prompt(version="v2")
+    assert OpenRouterConfig().prompt_version == "v2"
 
 
-def test_each_candidate_changes_one_thing_from_the_previous():
+def test_only_current_baseline_candidate_is_registered():
     names = list(CANDIDATES)
-    assert names == ["C0", "C1", "C2", "C3", "C4"]
+    assert names == ["C0"]
     assert CANDIDATES["C0"] == OpenRouterConfig()
     for previous, current in zip(names, names[1:], strict=False):
         before, after = vars(CANDIDATES[previous]), vars(CANDIDATES[current])

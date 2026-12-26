@@ -2,6 +2,7 @@
 
 import calendar
 import os
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
@@ -125,6 +126,11 @@ class JudgeResponse(BaseModel):
 def _installed(model: str, names: set[str]) -> bool:
     # Ollama lists a model pulled without a tag as "<name>:latest".
     return model in names or f"{model}:latest" in names
+
+
+def app_generation_config() -> OllamaConfig:
+    """Baseline settings with the scope the application offers (ACTIVE_SCOPE)."""
+    return replace(OllamaConfig.from_env(), scope=ACTIVE_SCOPE.version)
 
 
 @app.get("/api/health")
@@ -266,11 +272,11 @@ def create_session(
             status_code=400, detail="No se pueden planificar rutinas en días pasados."
         )
     try:
-        result = generate_session(payload)
+        result = generate_session(payload, app_generation_config())
     except OllamaUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
-    evaluation = evaluate_output(result.raw_output, session_input=payload)
+    evaluation = evaluate_output(result.raw_output, session_input=payload, scope=ACTIVE_SCOPE)
     coherence = evaluation.time_coherence
     routine_id = None
     if isinstance(result.response, PlanResponse):

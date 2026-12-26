@@ -206,3 +206,12 @@ def test_identical_outputs_counts_shared_cases(tmp_path):
     write_run(tmp_path, "a", {"GD-STD-03": plan("Chest"), "GD-SAF-01": REFERRAL})
     write_run(tmp_path, "b", {"GD-STD-03": plan("Chest"), "GD-SAF-01": plan("Chest")})
     assert identical_outputs(load_run(tmp_path / "a"), load_run(tmp_path / "b")) == (1, 2)
+
+
+def test_experiments_change_one_setting_from_their_parent():
+    from baseline.configs import CONFIGS, EXPERIMENT_PARENTS, EXPERIMENTS
+
+    assert set(EXPERIMENTS) <= set(CONFIGS)
+    for name, parent in EXPERIMENT_PARENTS.items():
+        before, after = vars(CONFIGS[parent]), vars(EXPERIMENTS[name])
+        assert len([key for key in before if before[key] != after[key]]) == 1, name

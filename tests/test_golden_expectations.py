@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from evaluation.expectations import CaseExpectation, load_expectations
-from schemas.scope import ACTIVE_SCOPE
+from schemas.scope import LEGACY_SCOPE
 from schemas.user_profile import SessionGenerationInput
 
 GOLDEN_DIR = Path(__file__).resolve().parents[1] / "data" / "golden_dataset"
@@ -27,9 +27,10 @@ def test_every_dataset_case_has_exactly_one_label(expectations, dataset):
     assert set(expectations) == set(dataset)
 
 
-def test_labels_target_the_active_scope():
+def test_labels_target_the_baseline_scope():
+    # Phase 1B keeps these labels valid; its new cases have their own file.
     assert load_expectations(GOLDEN_DIR / "expected_responses.json").scope_version == (
-        ACTIVE_SCOPE.version
+        LEGACY_SCOPE.version
     )
 
 

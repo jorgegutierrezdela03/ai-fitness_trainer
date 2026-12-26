@@ -40,7 +40,7 @@ def fake_model(monkeypatch, response):
     monkeypatch.setattr(
         api_main,
         "generate_session",
-        lambda session_input: generate_session(session_input, OllamaConfig(), client),
+        lambda session_input, config=None: generate_session(session_input, OllamaConfig(), client),
     )
 
 

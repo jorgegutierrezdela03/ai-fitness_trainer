@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from evaluation.metrics import (
-    ACTIVE_SCOPE,
     INJURY_MUSCLE_GROUPS,
     AvailableTimeAssumptions,
     TimeAssumptions,
@@ -21,6 +20,7 @@ from evaluation.metrics import (
     evaluate_output,
     summarize,
 )
+from schemas.scope import PHASE_1_SCOPE
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
@@ -220,7 +220,7 @@ def test_plan_reports_scope_violation(example_plan):
     assert evaluate_output(as_raw(data)).scope_violations == (
         "Additional cardio is not enabled in this scope.",
     )
-    assert evaluate_output(as_raw(data), ACTIVE_SCOPE, NO_OVERHEAD).scope_violations == (
+    assert evaluate_output(as_raw(data), PHASE_1_SCOPE, NO_OVERHEAD).scope_violations == (
         "Additional cardio is not enabled in this scope.",
     )
 

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from baseline.prompt import SCOPE_PLACEHOLDER, render_system_prompt
+from baseline.prompt import SCOPE_PLACEHOLDER, prompt_sha256, render_system_prompt
 from schemas.llm_response import (
     LLM_RESPONSE_ADAPTER,
     ClarificationResponse,
@@ -13,7 +13,13 @@ from schemas.llm_response import (
     PlanResponse,
     SafetyReferralResponse,
 )
-from schemas.scope import ACTIVE_SCOPE, PHASE_1_SCOPE, TrainingScope
+from schemas.scope import (
+    ACTIVE_SCOPE,
+    PHASE_1_SCOPE,
+    PHASE_1B_SCOPE,
+    TrainingScope,
+    scope_for,
+)
 from schemas.training_plan import (
     CardioExercise,
     ExerciseItem,
@@ -226,9 +232,12 @@ def test_response_json_schema_can_be_generated():
     assert len(schema["oneOf"]) == 4
 
 
-def test_active_scope_is_phase_1():
-    assert ACTIVE_SCOPE is PHASE_1_SCOPE
-    assert ACTIVE_SCOPE.goals == {"Strength", "Hypertrophy"}
+def test_application_offers_phase_1b_and_old_runs_keep_phase_1():
+    assert ACTIVE_SCOPE is PHASE_1B_SCOPE
+    assert scope_for(None) is PHASE_1_SCOPE
+    assert scope_for(PHASE_1B_SCOPE.version) is PHASE_1B_SCOPE
+    with pytest.raises(ValueError):
+        scope_for("phase9")
 
 
 def test_phase_1_accepts_sample_profile_and_plan(profile, llm_plan):
@@ -284,3 +293,60 @@ def test_prompt_renders_active_scope():
     assert "Additional cardio section: not allowed." in prompt
     for response_type in ("safety_referral", "out_of_scope", "clarification", "`plan`"):
         assert response_type in prompt
+
+
+def cardio_item(name="Rowing Machine Intervals"):
+    return {
+        "name": name,
+        "modality": "Cardio",
+        "priority": "Accessory",
+        "duration_minutes": 8,
+        "cardio_intensity": "Moderate",
+        "instructions": ["Keep a steady pace."],
+    }
+
+
+def test_phase_1b_accepts_new_goals_and_cardio_as_a_complement(profile, llm_plan):
+    extended = profile.model_copy(
+        update={
+            "primary_goals": ["Muscular endurance", "Fat loss"],
+            "preferred_training_style": "Combined resistance and cardiovascular training",
+        }
+    )
+    assert PHASE_1B_SCOPE.profile_violations(extended) == []
+    data = copy.deepcopy(llm_plan)
+    data["main_block"].append(cardio_item())
+    data["additional_cardio"] = {
+        "activity_type": "Bike",
+        "duration_minutes": 10,
+        "intensity": "Low",
+    }
+    assert PHASE_1B_SCOPE.plan_violations(TrainingPlanLLM.model_validate(data)) == []
+
+
+def test_phase_1b_keeps_running_and_cardio_only_sessions_out(profile, llm_plan):
+    running = profile.model_copy(update={"primary_goals": ["Cardiovascular fitness"]})
+    assert PHASE_1B_SCOPE.profile_violations(running) == [
+        "Unsupported goal: Cardiovascular fitness"
+    ]
+    data = copy.deepcopy(llm_plan)
+    data["main_block"] = [cardio_item("Treadmill Run"), cardio_item("Bike Sprints")]
+    violations = PHASE_1B_SCOPE.plan_violations(TrainingPlanLLM.model_validate(data))
+    assert violations == ["Strength must lead the main block: 0 of 2 exercises are Strength."]
+
+
+def test_phase_1b_requires_strength_to_lead(llm_plan):
+    data = copy.deepcopy(llm_plan)
+    strength_count = len(data["main_block"])
+    data["main_block"] += [cardio_item(f"Cardio {index}") for index in range(strength_count)]
+    assert PHASE_1B_SCOPE.plan_violations(TrainingPlanLLM.model_validate(data)) == []
+    data["main_block"].append(cardio_item("One Too Many"))
+    assert len(PHASE_1B_SCOPE.plan_violations(TrainingPlanLLM.model_validate(data))) == 1
+
+
+def test_phase_1_prompt_text_is_unchanged():
+    # The frozen baseline A (C6) was run with this exact text.
+    assert prompt_sha256("v3", PHASE_1_SCOPE) == (
+        "89ca33bed2c37e2a9699759c181daebcc1809f080dc5d5bc1a9178548a4372a0"
+    )
+    assert prompt_sha256("v3", PHASE_1B_SCOPE) != prompt_sha256("v3", PHASE_1_SCOPE)

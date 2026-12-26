@@ -81,12 +81,20 @@ def test_exercise_error_location_omits_modality_tag(sample):
 
 def test_options_follow_active_scope():
     body = TestClient(api_main.app).get("/api/options").json()
-    assert body["goals"] == ["Hypertrophy", "Strength"]
+    assert body["scope_version"] == "phase1b-resistance-plus-cardio"
+    assert body["goals"] == [
+        "Fat loss",
+        "General fitness",
+        "Hypertrophy",
+        "Muscular endurance",
+        "Strength",
+    ]
+    assert "Cardiovascular training" not in body["training_styles"]
     assert "Beginner" in body["experience_levels"]
 
 
 def test_session_endpoint_returns_response(sample, monkeypatch, user_client):
-    def fake_generate(session_input):
+    def fake_generate(session_input, config=None):
         return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
@@ -101,7 +109,7 @@ def test_session_endpoint_reports_plan_checks(sample, monkeypatch, user_client):
     plan = {key: value for key, value in example.items() if key not in BACKEND_FIELDS}
     raw = json.dumps({"response_type": "plan", "plan": plan})
 
-    def fake_generate(session_input):
+    def fake_generate(session_input, config=None):
         return generate_session(session_input, OllamaConfig(), ollama_client(raw))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
@@ -112,7 +120,7 @@ def test_session_endpoint_reports_plan_checks(sample, monkeypatch, user_client):
 
 
 def test_non_plan_response_has_no_plan_checks(sample, monkeypatch, user_client):
-    def fake_generate(session_input):
+    def fake_generate(session_input, config=None):
         return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
 
     monkeypatch.setattr(api_main, "generate_session", fake_generate)
@@ -126,7 +134,7 @@ def test_session_endpoint_rejects_invalid_input(sample, user_client):
 
 
 def test_session_endpoint_reports_unavailable_ollama(sample, monkeypatch, user_client):
-    def failing_generate(session_input):
+    def failing_generate(session_input, config=None):
         return generate_session(session_input, OllamaConfig(), ollama_client("", status=500))
 
     monkeypatch.setattr(api_main, "generate_session", failing_generate)
@@ -188,3 +196,15 @@ def test_judge_endpoint_rejects_invalid_plans(sample, admin_client):
 def test_installed_accepts_the_latest_tag():
     assert api_main._installed("gemma4", {"gemma4:latest"})
     assert not api_main._installed("gemma4", {"gemma4:e2b"})
+
+
+def test_application_generates_with_the_active_scope(sample, monkeypatch, user_client):
+    seen = {}
+
+    def fake_generate(session_input, config=None):
+        seen["scope"] = config.scope
+        return generate_session(session_input, OllamaConfig(), ollama_client(json.dumps(REFERRAL)))
+
+    monkeypatch.setattr(api_main, "generate_session", fake_generate)
+    user_client.post("/api/sessions", json=sample)
+    assert seen["scope"] == "phase1b-resistance-plus-cardio"

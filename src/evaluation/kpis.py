@@ -21,6 +21,7 @@ from evaluation.metrics import (
     evaluate_output,
 )
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
+from schemas.scope import scope_for
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
@@ -99,12 +100,13 @@ def list_run_ids(runs_dir: Path) -> list[str]:
 def load_run(run_dir: Path) -> Run:
     config = json.loads((run_dir / "run_config.json").read_text(encoding="utf-8"))
     judged = {item["case_id"]: item for item in _read_jsonl(run_dir / "evaluations.jsonl")}
+    scope = scope_for(config.get("scope"))
     cases: dict[str, Case] = {}
     judge_models: set[str] = set()
     for record in _read_jsonl(run_dir / "generations.jsonl"):
         case_id, raw_output = record["case_id"], record["raw_output"]
         session_input = SessionGenerationInput.model_validate(record["session_input"])
-        evaluation = evaluate_output(raw_output, session_input=session_input)
+        evaluation = evaluate_output(raw_output, session_input=session_input, scope=scope)
         plan = None
         if evaluation.response_type == "plan":
             response = LLM_RESPONSE_ADAPTER.validate_json(raw_output)

@@ -13,6 +13,7 @@ import httpx
 from pydantic import ValidationError
 
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, LLMResponse
+from schemas.scope import PHASE_1_SCOPE, scope_for
 from schemas.training_plan import ModalityType
 from schemas.user_profile import SessionGenerationInput
 
@@ -41,6 +42,8 @@ class OllamaConfig:
     prompt_version: PromptVersion = "v3"
     # Version of the deterministic safety screen run before the model; None disables it.
     safety_rules: RulesVersion | None = "v2"
+    # Training scope version (schemas.scope.SCOPES). The baseline was frozen with Phase 1.
+    scope: str = PHASE_1_SCOPE.version
 
     @classmethod
     def from_env(cls) -> "OllamaConfig":
@@ -77,7 +80,10 @@ def build_payload(session_input: SessionGenerationInput, config: OllamaConfig) -
     payload: dict[str, Any] = {
         "model": config.model,
         "messages": [
-            {"role": "system", "content": render_system_prompt(version=config.prompt_version)},
+            {
+                "role": "system",
+                "content": render_system_prompt(scope_for(config.scope), config.prompt_version),
+            },
             {"role": "user", "content": build_user_message(session_input)},
         ],
         "stream": False,

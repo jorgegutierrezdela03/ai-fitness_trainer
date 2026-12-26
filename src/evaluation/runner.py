@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from baseline.configs import CANDIDATES
+from baseline.configs import CONFIGS
 from baseline.generator import (
     GenerationResult,
     OllamaConfig,
@@ -30,6 +30,7 @@ from evaluation.judge import (
 from evaluation.metrics import OutputEvaluation, evaluate_output, summarize
 from evaluation.splits import DEFAULT_SPLITS, Split, load_split
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
+from schemas.scope import LEGACY_SCOPE, scope_for
 from schemas.user_profile import SessionGenerationInput
 
 DEFAULT_DATASET = Path("data/golden_dataset/golden_dataset.json")
@@ -120,6 +121,7 @@ RESUME_KEYS = (
     "prompt_sha256",
     "safety_rules",
     "split",
+    "scope",
 )
 
 
@@ -138,6 +140,8 @@ def _ensure_generate_run(
         raise ValueError(f"Cannot resume without run_config.json in {run_dir}.")
     if resume and config_path.exists():
         existing = json.loads(config_path.read_text(encoding="utf-8"))
+        # Runs created before the scope was recorded were generated with the legacy scope.
+        existing.setdefault("scope", LEGACY_SCOPE.version)
         for key in RESUME_KEYS:
             if existing.get(key) != run_config[key]:
                 raise ValueError(f"Cannot resume run with a different {key}.")
@@ -169,9 +173,9 @@ def generate_run(
         cases = cases[:limit]
 
     if config_name is not None:
-        if config_name not in CANDIDATES:
-            raise ValueError(f"Unknown config {config_name}; choose one of {sorted(CANDIDATES)}.")
-        config = replace(CANDIDATES[config_name], base_url=OllamaConfig.from_env().base_url)
+        if config_name not in CONFIGS:
+            raise ValueError(f"Unknown config {config_name}; choose one of {sorted(CONFIGS)}.")
+        config = replace(CONFIGS[config_name], base_url=OllamaConfig.from_env().base_url)
     else:
         config = OllamaConfig.from_env()
     if model is not None:
@@ -189,7 +193,8 @@ def generate_run(
         "num_ctx": config.num_ctx,
         "use_json_schema": config.use_json_schema,
         "prompt_version": config.prompt_version,
-        "prompt_sha256": prompt_sha256(config.prompt_version),
+        "prompt_sha256": prompt_sha256(config.prompt_version, scope_for(config.scope)),
+        "scope": config.scope,
         "safety_rules": f"safety-rules-{config.safety_rules}" if config.safety_rules else None,
         "split": split,
         "limit": limit,
@@ -333,6 +338,11 @@ def evaluate_run(
             raise ValueError(f"Duplicate case_id in {evaluations_path}: {case_id}")
         evaluated_by_id[case_id] = record
 
+    # Each run is checked against the scope it was generated with.
+    config_path = run_dir / "run_config.json"
+    run_config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
+    scope = scope_for(run_config.get("scope"))
+
     judge_config = JudgeConfig.from_env()
     if judge_model is not None:
         judge_config = replace(judge_config, model=judge_model)
@@ -352,7 +362,7 @@ def evaluate_run(
             if not isinstance(raw_output, str):
                 raise ValueError(f"raw_output for case {case_id} must be a string.")
 
-            deterministic = evaluate_output(raw_output, session_input=session_input)
+            deterministic = evaluate_output(raw_output, session_input=session_input, scope=scope)
             deterministic_by_id[case_id] = deterministic
             existing = evaluated_by_id.get(case_id)
             if existing is not None:
@@ -454,7 +464,7 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--limit", type=_positive_int)
     generate_parser.add_argument("--resume", action="store_true")
     generate_parser.add_argument(
-        "--config", choices=sorted(CANDIDATES), help="Candidate configuration (baseline.configs)."
+        "--config", choices=sorted(CONFIGS), help="Configuration from baseline.configs."
     )
     generate_parser.add_argument("--split", choices=("dev", "test"))
 

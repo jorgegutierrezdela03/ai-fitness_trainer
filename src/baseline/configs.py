@@ -9,6 +9,8 @@ round 1, from failures seen on development cases only.
 
 from dataclasses import replace
 
+from schemas.scope import PHASE_1B_SCOPE
+
 from .generator import OllamaConfig
 
 # Round 1.
@@ -34,3 +36,12 @@ CANDIDATES: dict[str, OllamaConfig] = {
 # OllamaConfig's defaults equal this configuration.
 BASELINE = "C6"
 PARENTS: dict[str, str] = {"C1": "C0", "C2": "C1", "C3": "C2", "C5": "C1", "C6": "C5", "C4": "C6"}
+
+# Experiments after the baseline (docs/EXPERIMENTOS.md). Each one also changes a single setting
+# from its parent, so it can be compared with baseline A.
+E1 = replace(C6, scope=PHASE_1B_SCOPE.version)  # Phase 1B: more goals and cardio as a complement.
+
+EXPERIMENTS: dict[str, OllamaConfig] = {"E1": E1}
+EXPERIMENT_PARENTS: dict[str, str] = {"E1": "C6"}
+# Every configuration the runner accepts with --config.
+CONFIGS: dict[str, OllamaConfig] = {**CANDIDATES, **EXPERIMENTS}

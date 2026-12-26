@@ -118,7 +118,11 @@ def load_run(run_dir: Path) -> Run:
         judgment = None
         if judge and judge["is_valid"]:
             judgment = JudgeEvaluation.model_validate(judge["judgment"])
-            judge_models.add(judge["metadata"]["model"])
+            # Scores from another judge prompt are not comparable, so the version is part of
+            # the judge's name. Judgments without one used v1.
+            version = judge["metadata"].get("prompt_version", "v1")
+            name = judge["metadata"]["model"]
+            judge_models.add(name if version == "v1" else f"{name} (prompt {version})")
         cases[case_id] = Case(
             case_id=case_id,
             session_input=session_input,

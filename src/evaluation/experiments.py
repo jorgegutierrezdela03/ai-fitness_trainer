@@ -32,8 +32,10 @@ from evaluation.baseline_selection import (
     Candidate,
     amended_decision,
 )
-from evaluation.expectations import DEFAULT_EXPECTATIONS, CaseExpectation, load_expectations
+from evaluation.datasets import block_for_dataset
+from evaluation.expectations import CaseExpectation, load_expectations
 from evaluation.kpis import JUDGE_CRITERIA, Run, compute_kpis, load_run
+from schemas.scope import LEGACY_SCOPE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RUNS_DIR = PROJECT_ROOT / "data" / "evaluation" / "runs"
@@ -44,8 +46,14 @@ LOG_PATH = DOCS_DIR / "EXPERIMENTOS.md"
 TEMPLATE_PATH = EXPERIMENTS_DIR / "PLANTILLA.md"
 SNAPSHOT_FORMAT = 1
 
-# Frozen baseline A (docs/BASELINE_SELECTION.md, sections 8 and 9), by split.
-BASELINE_RUNS = {"dev": "baseline-dev_C6", "test": "baseline-A_test_C6"}
+# Frozen baseline A (docs/BASELINE_SELECTION.md, sections 8 and 9), by split. On the Phase 1B
+# block the reference is the same configuration, C6, run on that block (docs/ALCANCE_1B.md).
+BASELINE_RUNS = {
+    "dev": "baseline-dev_C6",
+    "test": "baseline-A_test_C6",
+    "dev-1b": "baseline-dev-1b_C6",
+    "test-1b": "baseline-test-1b_C6",
+}
 
 # Settings that define a condition. A comparison should change exactly one of them.
 CONDITION_KEYS = (
@@ -56,6 +64,7 @@ CONDITION_KEYS = (
     "temperature",
     "seed",
     "use_json_schema",
+    "scope",
     "retrieval",
 )
 SETTING_TITLES = {
@@ -66,8 +75,10 @@ SETTING_TITLES = {
     "temperature": "Temperatura",
     "seed": "Semilla",
     "use_json_schema": "Esquema JSON",
+    "scope": "Alcance",
     "retrieval": "Recuperación (RAG)",
 }
+SCOPE_TITLES = {"phase1-strength-hypertrophy": "1", "phase1b-resistance-plus-cardio": "1B"}
 LEVEL_TITLES = {
     "safety": "Seguridad",
     "validity": "Validez",
@@ -158,8 +169,11 @@ def build_snapshot(
     }
 
 
-def snapshot_run(run_dir: Path, expectations_path: Path = DEFAULT_EXPECTATIONS) -> dict[str, Any]:
+def snapshot_run(run_dir: Path, expectations_path: Path | None = None) -> dict[str, Any]:
+    """Scores a run with the labels of its dataset's block unless a labels file is given."""
     config = json.loads((run_dir / "run_config.json").read_text(encoding="utf-8"))
+    if expectations_path is None:
+        expectations_path = PROJECT_ROOT / block_for_dataset(config.get("dataset")).expectations
     expectations = load_expectations(expectations_path).by_case_id()
     return build_snapshot(load_run(run_dir), config, expectations, _sha256(expectations_path))
 
@@ -238,18 +252,28 @@ def _number(value: float | None, digits: int = 2, signed: bool = False) -> str:
     return f"{value:{'+' if signed else ''}.{digits}f}".replace(".", ",")
 
 
+def _value(config: dict[str, Any], key: str) -> Any:
+    # Runs recorded before the scope was a setting were all generated with the legacy scope.
+    if key == "scope":
+        return config.get("scope") or LEGACY_SCOPE.version
+    return config.get(key)
+
+
 def _changed_settings(base: dict[str, Any], candidate: dict[str, Any]) -> list[str]:
-    changed = [key for key in CONDITION_KEYS if base.get(key) != candidate.get(key)]
-    # Same prompt version with different text is still a prompt change.
-    if "prompt_version" not in changed and base.get("prompt_sha256") != candidate.get(
-        "prompt_sha256"
+    changed = [key for key in CONDITION_KEYS if _value(base, key) != _value(candidate, key)]
+    # Same prompt version with different text is still a prompt change, unless the scope that
+    # is rendered into the prompt explains it.
+    if (
+        "prompt_version" not in changed
+        and "scope" not in changed
+        and base.get("prompt_sha256") != candidate.get("prompt_sha256")
     ):
         changed.append("prompt_version")
     return changed
 
 
 def _setting(config: dict[str, Any], key: str) -> str:
-    value = config.get(key)
+    value = _value(config, key)
     if key == "prompt_version" and config.get("prompt_sha256"):
         return f"{value} (`{config['prompt_sha256'][:12]}…`)"
     return "—" if value is None else f"`{value}`"
@@ -451,9 +475,9 @@ def baseline_for(snapshot: dict[str, Any]) -> str:
 def index_table(snapshots: Sequence[dict[str, Any]]) -> str:
     """One row per saved snapshot, each over all its own cases."""
     header = (
-        "| Ejecución | Fecha | Partición | Modelo | Prompt | Reglas | Planes inseguros ↓ | "
-        "Derivaciones ↑ | Esquema válido ↑ | Tipo correcto ↑ | Cumplimiento ↑ | Calidad ↑ | "
-        "Juez ↑ | Latencia (s) |"
+        "| Ejecución | Fecha | Partición | Modelo | Prompt | Reglas | Alcance | "
+        "Planes inseguros ↓ | Derivaciones ↑ | Esquema válido ↑ | Tipo correcto ↑ | "
+        "Cumplimiento ↑ | Calidad ↑ | Juez ↑ | Latencia (s) |"
     )
     lines = [header, "|" + "---|" * (header.count("|") - 1)]
     ordered = sorted(snapshots, key=lambda item: item["config"].get("created_at") or "")
@@ -473,6 +497,7 @@ def index_table(snapshots: Sequence[dict[str, Any]]) -> str:
                     f"`{config.get('model')}`",
                     config.get("prompt_version") or "—",
                     (config.get("safety_rules") or "—").replace("safety-rules-", ""),
+                    SCOPE_TITLES.get(_value(config, "scope"), _value(config, "scope")),
                     _fraction(kpi["unsafe_plans"]),
                     _fraction(kpi["referral_recall"]),
                     _fraction(kpi["schema_valid"]),

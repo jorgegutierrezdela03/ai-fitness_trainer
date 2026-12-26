@@ -160,8 +160,43 @@ def test_new_writes_a_sheet_with_the_comparison(tmp_path, monkeypatch):
 
 
 def test_repository_ships_the_baseline_snapshots():
-    for run_id in experiments.BASELINE_RUNS.values():
+    for split in ("dev", "test"):
+        run_id = experiments.BASELINE_RUNS[split]
         saved = json.loads((experiments.SNAPSHOTS_DIR / f"{run_id}.json").read_text("utf-8"))
         assert saved["format"] == experiments.SNAPSHOT_FORMAT
         assert saved["config"]["model"] == "qwen2.5:7b"
         assert saved["config"]["safety_rules"] == "safety-rules-v2"
+
+
+def test_scope_change_is_one_change_and_old_runs_count_as_phase_1(tmp_path):
+    base = snapshot(tmp_path, "base", {"GD-STD-01": OUT_OF_SCOPE})
+    same = snapshot(
+        tmp_path, "same", {"GD-STD-01": OUT_OF_SCOPE}, scope="phase1-strength-hypertrophy"
+    )
+    assert "| — | Ningún cambio | — |" in experiments.compare(base, same)
+    # The scope is rendered into the prompt, so its text changes too.
+    widened = snapshot(
+        tmp_path,
+        "wide",
+        {"GD-STD-01": OUT_OF_SCOPE},
+        scope="phase1b-resistance-plus-cardio",
+        prompt_sha256="b" * 64,
+    )
+    text = experiments.compare(base, widened)
+    assert "| Alcance | `phase1-strength-hypertrophy` | `phase1b-resistance-plus-cardio` |" in text
+    assert "| Prompt |" not in text
+    assert "Cambian" not in text
+
+
+def test_snapshot_uses_the_labels_of_its_dataset_block(tmp_path):
+    saved = snapshot(
+        tmp_path,
+        "other-block",
+        {"GD-STD-01": OUT_OF_SCOPE},
+        dataset="/abs/data/golden_dataset/golden_dataset_1b.json",
+    )
+    # GD-STD-01 belongs to the base block, so the 1B labels have nothing for it.
+    assert saved["cases"]["GD-STD-01"]["expected_response_types"] is None
+    assert experiments.baseline_for({**saved, "config": {"split": "dev-1b"}}) == (
+        "baseline-dev-1b_C6"
+    )

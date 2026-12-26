@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from auth.store import AuthError, User, UserStore
 from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
-from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
+from evaluation.datasets import all_expectations
 from evaluation.experiments import BASELINE_RUNS
 from evaluation.judge import JudgeConfig, JudgeEvaluation, judge_plan
 from evaluation.kpis import compare_runs, list_run_ids, load_run
@@ -37,7 +37,6 @@ load_dotenv()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RUNS_DIR = PROJECT_ROOT / "data" / "evaluation" / "runs"
-EXPECTATIONS_PATH = PROJECT_ROOT / DEFAULT_EXPECTATIONS
 MAX_COMPARED_RUNS = 4
 
 app = FastAPI(title="FitEvidence AI", version="0.1.0")
@@ -131,6 +130,12 @@ def _installed(model: str, names: set[str]) -> bool:
 def app_generation_config() -> OllamaConfig:
     """Baseline settings with the scope the application offers (ACTIVE_SCOPE)."""
     return replace(OllamaConfig.from_env(), scope=ACTIVE_SCOPE.version)
+
+
+def app_judge_config() -> JudgeConfig:
+    """The app offers Phase 1B, so its judge uses the prompt written for it (v2)."""
+    config = JudgeConfig.from_env()
+    return replace(config, prompt_version=os.getenv("JUDGE_PROMPT_VERSION") or "v2")
 
 
 @app.get("/api/health")
@@ -330,7 +335,7 @@ def evaluation_compare(
     available = list_run_ids(RUNS_DIR)
     if unknown := [run_id for run_id in run_ids if run_id not in available]:
         raise HTTPException(status_code=404, detail=f"Unknown run: {', '.join(unknown)}")
-    expectations = load_expectations(EXPECTATIONS_PATH).by_case_id()
+    expectations = all_expectations(PROJECT_ROOT)
     return compare_runs([load_run(RUNS_DIR / run_id) for run_id in run_ids], expectations)
 
 
@@ -338,7 +343,7 @@ def evaluation_compare(
 def judge_session(payload: JudgeRequest, _: AdminUser) -> JudgeResponse:
     """Scores a validated plan with a second local model. Report only: the plan is not changed."""
     try:
-        result = judge_plan(payload.session_input, payload.plan)
+        result = judge_plan(payload.session_input, payload.plan, app_judge_config())
     except OllamaUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     return JudgeResponse(

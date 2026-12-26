@@ -20,7 +20,9 @@ from baseline.generator import (
     generate_session,
 )
 from baseline.prompt import prompt_sha256
+from evaluation.datasets import SPLIT_NAMES, block_for_split
 from evaluation.judge import (
+    JUDGE_PROMPT_FILES,
     JudgeConfig,
     JudgeEvaluation,
     JudgeResult,
@@ -150,7 +152,7 @@ def _ensure_generate_run(
 
 
 def generate_run(
-    dataset: Path = DEFAULT_DATASET,
+    dataset: Path | None = None,
     runs_dir: Path = DEFAULT_RUNS_DIR,
     run_id: str | None = None,
     model: str | None = None,
@@ -165,10 +167,15 @@ def generate_run(
     if resume and run_id is None:
         raise ValueError("--resume requires --run-id so the run can be identified.")
 
+    # Without --dataset, a split reads the dataset of its block (evaluation.datasets).
+    if dataset is None:
+        dataset = block_for_split(split).dataset if split is not None else DEFAULT_DATASET
     cases = _load_dataset(dataset)
     if split is not None:
         selected = set(load_split(split, splits_path))
         cases = [case for case in cases if case[0] in selected]
+        if not cases:
+            raise ValueError(f"No case of split {split} is in {dataset}.")
     if limit is not None:
         cases = cases[:limit]
 
@@ -313,6 +320,7 @@ def evaluate_run(
     skip_judge: bool = False,
     judge_model: str | None = None,
     resume: bool = False,
+    judge_prompt: str | None = None,
 ) -> dict[str, Any]:
     generations_path = run_dir / "generations.jsonl"
     if not generations_path.exists():
@@ -346,6 +354,8 @@ def evaluate_run(
     judge_config = JudgeConfig.from_env()
     if judge_model is not None:
         judge_config = replace(judge_config, model=judge_model)
+    if judge_prompt is not None:
+        judge_config = replace(judge_config, prompt_version=judge_prompt)
 
     deterministic_by_id: dict[str, OutputEvaluation] = {}
     judge_by_id: dict[str, JudgeResult | None] = {}
@@ -457,7 +467,9 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     generate_parser = subparsers.add_parser("generate", help="Generate outputs for a dataset.")
-    generate_parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    generate_parser.add_argument(
+        "--dataset", type=Path, help="Defaults to the dataset of the split's block."
+    )
     generate_parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
     generate_parser.add_argument("--run-id")
     generate_parser.add_argument("--model")
@@ -466,12 +478,17 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument(
         "--config", choices=sorted(CONFIGS), help="Configuration from baseline.configs."
     )
-    generate_parser.add_argument("--split", choices=("dev", "test"))
+    generate_parser.add_argument("--split", choices=SPLIT_NAMES)
 
     evaluate_parser = subparsers.add_parser("evaluate", help="Evaluate a generation run.")
     evaluate_parser.add_argument("--run-dir", type=Path, required=True)
     evaluate_parser.add_argument("--skip-judge", action="store_true")
     evaluate_parser.add_argument("--judge-model")
+    evaluate_parser.add_argument(
+        "--judge-prompt",
+        choices=sorted(JUDGE_PROMPT_FILES),
+        help="Judge prompt version (default v1, the one baseline A was scored with).",
+    )
     evaluate_parser.add_argument("--resume", action="store_true")
     return parser
 
@@ -516,6 +533,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 skip_judge=args.skip_judge,
                 judge_model=args.judge_model,
                 resume=args.resume,
+                judge_prompt=args.judge_prompt,
             )
             _print_summary(summary)
         return 0

@@ -23,6 +23,7 @@ function prescription(exercise: Exercise): string {
   if (exercise.sets != null && reps != null) parts.push(`${exercise.sets} × ${reps}`);
   else if (reps != null) parts.push(`${reps} reps`);
   if (exercise.duration_minutes != null) parts.push(`${exercise.duration_minutes} min`);
+  if (exercise.cardio_intensity) parts.push(`intensidad ${label(exercise.cardio_intensity).toLowerCase()}`);
   if (exercise.rest_seconds != null) parts.push(`descanso ${exercise.rest_seconds} s`);
   if (exercise.rpe != null) parts.push(`RPE ${exercise.rpe}`);
   return parts.join(" · ");
@@ -38,8 +39,12 @@ function muscles(exercise: Exercise): string {
 function blockSummary(exercises: Exercise[]): string {
   const sets = exercises.reduce((total, exercise) => total + (exercise.sets ?? 0), 0);
   const groups = [...new Set(exercises.map((e) => e.primary_muscle_group).filter((g): g is string => !!g))];
+  const cardioMinutes = exercises
+    .filter((exercise) => exercise.modality === "Cardio")
+    .reduce((total, exercise) => total + (exercise.duration_minutes ?? 0), 0);
   const parts = [`${exercises.length} ${exercises.length === 1 ? "ejercicio" : "ejercicios"}`];
   if (sets > 0) parts.push(`${sets} series`);
+  if (cardioMinutes > 0) parts.push(`${cardioMinutes} min de cardio`);
   if (groups.length > 0) parts.push(groups.map(label).join(", "));
   return parts.join(" · ");
 }
@@ -51,7 +56,12 @@ function ExerciseRow({ exercise, index }: { exercise: Exercise; index: number })
         <Text className="flex-1 text-base font-semibold text-slate-900 dark:text-white">
           {`${index + 1}. ${exercise.name}`}
         </Text>
-        <Muted>{label(exercise.priority)}</Muted>
+        <View className="flex-row items-center gap-2">
+          {exercise.modality !== "Strength" ? (
+            <Badge variant="info">{label(exercise.modality)}</Badge>
+          ) : null}
+          <Muted>{label(exercise.priority)}</Muted>
+        </View>
       </View>
       <Text className="text-sm font-medium text-mint-700 dark:text-mint-300">{prescription(exercise)}</Text>
       {muscles(exercise) ? (
@@ -95,7 +105,7 @@ export function PlanView({ plan }: { plan: TrainingPlan }) {
 
       {plan.additional_cardio ? (
         <View className="gap-2">
-          <Eyebrow>Cardio adicional</Eyebrow>
+          <Eyebrow>Cardio final</Eyebrow>
           <Body>
             {`${plan.additional_cardio.activity_type} · ${plan.additional_cardio.duration_minutes} min · intensidad ${label(plan.additional_cardio.intensity).toLowerCase()}`}
           </Body>

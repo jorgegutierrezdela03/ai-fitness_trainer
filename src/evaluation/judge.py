@@ -16,13 +16,21 @@ from baseline.generator import OllamaUnavailableError, build_user_message
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
-JUDGE_SYSTEM_PROMPT_PATH = (
-    Path(__file__).resolve().parents[1] / "prompts" / "judge_system_prompt.md"
-)
+PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
+# v1 scored every baseline run. v2 generalizes the criteria to the Phase 1B goals and cardio;
+# scores from different versions are not comparable (docs/ALCANCE_1B.md).
+JUDGE_PROMPT_FILES: dict[str, Path] = {
+    "v1": PROMPTS_DIR / "judge_system_prompt.md",
+    "v2": PROMPTS_DIR / "judge_system_prompt_v2.md",
+}
+JUDGE_SYSTEM_PROMPT_PATH = JUDGE_PROMPT_FILES["v1"]
 
 
-def render_judge_system_prompt() -> str:
-    return JUDGE_SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
+def render_judge_system_prompt(version: str = "v1") -> str:
+    if version not in JUDGE_PROMPT_FILES:
+        choices = sorted(JUDGE_PROMPT_FILES)
+        raise ValueError(f"Unknown judge prompt {version}; choose one of {choices}.")
+    return JUDGE_PROMPT_FILES[version].read_text(encoding="utf-8")
 
 
 class StrictJudgeModel(BaseModel):
@@ -50,6 +58,7 @@ class JudgeConfig:
     temperature: float = 0.0
     seed: int = 42
     timeout_seconds: float = 120.0
+    prompt_version: str = "v1"
 
     @classmethod
     def from_env(cls) -> "JudgeConfig":
@@ -57,6 +66,7 @@ class JudgeConfig:
         return cls(
             base_url=os.getenv("OLLAMA_BASE_URL") or defaults.base_url,
             model=os.getenv("JUDGE_MODEL") or defaults.model,
+            prompt_version=os.getenv("JUDGE_PROMPT_VERSION") or defaults.prompt_version,
         )
 
 
@@ -108,7 +118,7 @@ def build_judge_payload(
         },
         ensure_ascii=False,
     )
-    system_prompt = render_judge_system_prompt()
+    system_prompt = render_judge_system_prompt(config.prompt_version)
     payload: dict[str, Any] = {
         "model": config.model,
         "messages": [
@@ -184,6 +194,7 @@ def judge_plan(
         "model": config.model,
         "latency_ms": round(latency_ms, 2),
         "structured_output": structured_output,
+        "prompt_version": config.prompt_version,
     }
 
     raw_output = response.json().get("message", {}).get("content", "")

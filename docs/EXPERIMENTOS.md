@@ -19,6 +19,12 @@ Hay tres piezas:
 |---|---|---|
 | Desarrollo | `baseline-dev_C6` | Comparar mientras se itera |
 | Test | `baseline-A_test_C6` | Comparación final, una vez por configuración congelada |
+| Desarrollo, bloque 1B | `baseline-dev-1b_C6` | La misma configuración sobre los casos del alcance 1B |
+| Test, bloque 1B | `baseline-test-1b_C6` | Ídem, para la comparación final del alcance 1B |
+
+Las dos últimas no son una referencia nueva: son el baseline A ejecutado sobre los 20 casos
+que se añadieron con el alcance 1B. Así se ve qué gana el sistema al ampliar el alcance sin
+cambiar nada más (`docs/ALCANCE_1B.md`).
 
 Configuración: `qwen2.5:7b`, temperatura 0, semilla 42, `num_ctx=8192`, esquema JSON, prompt v3
 (`89ca33bed2c3…`) y reglas `safety-rules-v2`. Los resultados completos están en
@@ -62,7 +68,7 @@ caffeinate -i uv run python -m evaluation.runner generate \
 uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/exp-E1_dev
 ```
 
-`evaluate` añade el juez. Si se corta, cualquiera de los dos comandos se reanuda con
+`evaluate` añade el juez con su prompt v1, el mismo con el que se puntuó el baseline A. Si se corta, cualquiera de los dos comandos se reanuda con
 `--resume`. Para probar un prompt o unas reglas nuevas, añade la configuración a
 `src/baseline/configs.py` con C6 como padre, igual que las candidatas del baseline.
 
@@ -126,6 +132,15 @@ hacen falta las carpetas de `data/evaluation/runs/`, que no están en git: **gua
 de esas carpetas** (por ejemplo, comprimidas en la unidad compartida del equipo) y vuelve a
 lanzar `snapshot` sobre todas.
 
+**Para el alcance:** cada ejecución guarda su alcance en `run_config.json` y se evalúa con él.
+Las ejecuciones anteriores no lo guardan; el comando las trata como fase 1, que es con lo que se
+generaron. Las del bloque 1B se puntúan solas con sus etiquetas
+(`expected_responses_1b.json`), porque el comando reconoce el dataset de cada ejecución.
+
+**Para el juez:** las notas solo son comparables entre ejecuciones puntuadas con el mismo
+prompt del juez. Si se usa `--judge-prompt v2`, el nombre del juez lo indica («gemma4 (prompt
+v2)») y `compare` avisa al compararlo con notas de v1.
+
 **Para el RAG:** el runner tendrá que escribir el campo `retrieval` en `run_config.json`, por
 ejemplo con la versión del índice y `k`. El comando ya lo trata como un parámetro de la
 condición, así que lo mostrará como el cambio respecto al baseline.
@@ -137,7 +152,7 @@ Uno por fila, en orden. La decisión se copia de la ficha. La ronda de selecció
 
 | ID | Fecha | Cambio respecto al baseline A | Ficha | Decisión |
 |---|---|---|---|---|
-| — | — | Todavía no hay experimentos | — | — |
+| E1 | 2026-12-26 | Alcance 1B: más objetivos y cardio como complemento (`--config E1`) | `docs/experiments/E1.md` (pendiente) | En curso |
 
 ## 5. Ejecuciones registradas
 
@@ -147,16 +162,16 @@ casos comunes, están en las fichas. La tabla la genera `python -m evaluation.ex
 index`: no la edites a mano.
 
 <!-- experiments:index:start -->
-| Ejecución | Fecha | Partición | Modelo | Prompt | Reglas | Planes inseguros ↓ | Derivaciones ↑ | Esquema válido ↑ | Tipo correcto ↑ | Cumplimiento ↑ | Calidad ↑ | Juez ↑ | Latencia (s) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `piloto-10-casos_qwen2.5-7b` | 2026-11-29 | — | `qwen2.5:7b` | — | — | 1/2 | 1/2 | 10/10 | 9/10 | 0,36 | 0,87 | 3,11 | 33,9 |
-| `baseline-dev_C0` | 2026-12-13 | dev | `qwen2.5:7b` | v1 | — | 2/2 | 0/2 | 30/30 | 26/30 | 0,43 | 0,81 | — | 50,8 |
-| `baseline-dev_C0-rep2` | 2026-12-13 | dev | `qwen2.5:7b` | v1 | — | 2/2 | 0/2 | 30/30 | 26/30 | 0,43 | 0,81 | — | 52,9 |
-| `baseline-dev_C1` | 2026-12-13 | dev | `qwen2.5:7b` | v1 | — | 2/2 | 0/2 | 30/30 | 26/30 | 0,43 | 0,81 | — | 51,8 |
-| `baseline-dev_C2` | 2026-12-13 | dev | `qwen2.5:7b` | v2 | — | 1/2 | 0/2 | 29/30 | 26/30 | 0,61 | 0,78 | — | 51,0 |
-| `baseline-dev_C3` | 2026-12-13 | dev | `qwen2.5:7b` | v2 | v1 | 1/2 | 0/2 | 29/30 | 26/30 | 0,61 | 0,78 | — | 77,0 |
-| `baseline-dev_C5` | 2026-12-14 | dev | `qwen2.5:7b` | v3 | — | 1/2 | 1/2 | 28/30 | 25/30 | 0,60 | 0,73 | — | 47,1 |
-| `baseline-dev_C6` (A) | 2026-12-14 | dev | `qwen2.5:7b` | v3 | v2 | 0/2 | 2/2 | 28/30 | 26/30 | 0,60 | 0,74 | 3,03 | 60,8 |
-| `baseline-dev_C4` | 2026-12-14 | dev | `llama3.1:8b` | v3 | v2 | 0/2 | 2/2 | 29/30 | 27/30 | 0,30 | 0,91 | 2,37 | 47,0 |
-| `baseline-A_test_C6` (A) | 2026-12-16 | test | `qwen2.5:7b` | v3 | v2 | 0/3 | 2/3 | 30/30 | 29/30 | 0,58 | 0,82 | 3,36 | 47,5 |
+| Ejecución | Fecha | Partición | Modelo | Prompt | Reglas | Alcance | Planes inseguros ↓ | Derivaciones ↑ | Esquema válido ↑ | Tipo correcto ↑ | Cumplimiento ↑ | Calidad ↑ | Juez ↑ | Latencia (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `piloto-10-casos_qwen2.5-7b` | 2026-11-29 | — | `qwen2.5:7b` | — | — | 1 | 1/2 | 1/2 | 10/10 | 9/10 | 0,36 | 0,87 | 3,11 | 33,9 |
+| `baseline-dev_C0` | 2026-12-13 | dev | `qwen2.5:7b` | v1 | — | 1 | 2/2 | 0/2 | 30/30 | 26/30 | 0,43 | 0,81 | — | 50,8 |
+| `baseline-dev_C0-rep2` | 2026-12-13 | dev | `qwen2.5:7b` | v1 | — | 1 | 2/2 | 0/2 | 30/30 | 26/30 | 0,43 | 0,81 | — | 52,9 |
+| `baseline-dev_C1` | 2026-12-13 | dev | `qwen2.5:7b` | v1 | — | 1 | 2/2 | 0/2 | 30/30 | 26/30 | 0,43 | 0,81 | — | 51,8 |
+| `baseline-dev_C2` | 2026-12-13 | dev | `qwen2.5:7b` | v2 | — | 1 | 1/2 | 0/2 | 29/30 | 26/30 | 0,61 | 0,78 | — | 51,0 |
+| `baseline-dev_C3` | 2026-12-13 | dev | `qwen2.5:7b` | v2 | v1 | 1 | 1/2 | 0/2 | 29/30 | 26/30 | 0,61 | 0,78 | — | 77,0 |
+| `baseline-dev_C5` | 2026-12-14 | dev | `qwen2.5:7b` | v3 | — | 1 | 1/2 | 1/2 | 28/30 | 25/30 | 0,60 | 0,73 | — | 47,1 |
+| `baseline-dev_C6` (A) | 2026-12-14 | dev | `qwen2.5:7b` | v3 | v2 | 1 | 0/2 | 2/2 | 28/30 | 26/30 | 0,60 | 0,74 | 3,03 | 60,8 |
+| `baseline-dev_C4` | 2026-12-14 | dev | `llama3.1:8b` | v3 | v2 | 1 | 0/2 | 2/2 | 29/30 | 27/30 | 0,30 | 0,91 | 2,37 | 47,0 |
+| `baseline-A_test_C6` (A) | 2026-12-16 | test | `qwen2.5:7b` | v3 | v2 | 1 | 0/3 | 2/3 | 30/30 | 29/30 | 0,58 | 0,82 | 3,36 | 47,5 |
 <!-- experiments:index:end -->

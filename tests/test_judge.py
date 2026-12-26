@@ -286,3 +286,20 @@ def test_other_http_errors_do_not_trigger_the_fallback(session_input, plan):
     with pytest.raises(OllamaUnavailableError):
         judge_plan(session_input, plan, JudgeConfig(), client)
     assert len(calls) == 1
+
+
+def test_judge_prompt_v1_is_kept_and_v2_covers_the_new_goals():
+    v1, v2 = render_judge_system_prompt("v1"), render_judge_system_prompt("v2")
+    assert render_judge_system_prompt() == v1
+    assert "Strength vs. Hypertrophy" in v1
+    assert "Strength vs. Hypertrophy" not in v2
+    assert "Muscular endurance" in v2 and "cardio" in v2
+    assert JudgeConfig().prompt_version == "v1"
+    with pytest.raises(ValueError):
+        render_judge_system_prompt("v9")
+
+
+def test_judge_payload_and_metadata_record_the_prompt_version(session_input, plan):
+    config = JudgeConfig(prompt_version="v2")
+    payload = build_judge_payload(session_input, plan, config)
+    assert payload["messages"][0]["content"] == render_judge_system_prompt("v2")

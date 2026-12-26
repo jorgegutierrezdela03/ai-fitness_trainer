@@ -1,0 +1,516 @@
+[
+  {
+    "user_profile": {
+      "user_id": "GD-STD-101",
+      "age": 31,
+      "sex": "Female",
+      "height_cm": 165.0,
+      "weight_kg": 60.0,
+      "experience_level": "Beginner",
+      "primary_goals": [
+        "Muscular endurance"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Resistance training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Quiero tonificar todo el cuerpo, sin cargar muchísimo peso.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-STD-102",
+      "age": 38,
+      "sex": "Male",
+      "height_cm": 180.0,
+      "weight_kg": 82.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Muscular endurance"
+      ],
+      "available_days_per_week": 4,
+      "session_duration_minutes": 40,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Resistance training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Hoy quiero un circuito de tren superior con poco descanso entre ejercicios.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-STD-103",
+      "age": 27,
+      "sex": "Female",
+      "height_cm": 168.0,
+      "weight_kg": 63.0,
+      "experience_level": "Advanced",
+      "primary_goals": [
+        "Muscular endurance",
+        "Hypertrophy"
+      ],
+      "available_days_per_week": 5,
+      "session_duration_minutes": 60,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Resistance training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Pierna con superseries para aguantar más, que me ahogo enseguida.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-STD-104",
+      "age": 44,
+      "sex": "Male",
+      "height_cm": 176.0,
+      "weight_kg": 88.0,
+      "experience_level": "Beginner",
+      "primary_goals": [
+        "General fitness"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 40,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "No preference",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Quiero ponerme en forma en general, algo completito para hoy.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-STD-105",
+      "age": 62,
+      "sex": "Female",
+      "height_cm": 160.0,
+      "weight_kg": 66.0,
+      "experience_level": "Beginner",
+      "primary_goals": [
+        "General fitness"
+      ],
+      "available_days_per_week": 2,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Me han recomendado hacer algo de pesas y algo de cardio para mantenerme bien. ¿Qué hago hoy?",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-STD-106",
+      "age": 35,
+      "sex": "Male",
+      "height_cm": 178.0,
+      "weight_kg": 92.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Fat loss"
+      ],
+      "available_days_per_week": 4,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Quiero un circuito para quemar grasa y terminar con un poco de cardio.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-STD-107",
+      "age": 29,
+      "sex": "Female",
+      "height_cm": 170.0,
+      "weight_kg": 68.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Hypertrophy",
+        "Fat loss"
+      ],
+      "available_days_per_week": 5,
+      "session_duration_minutes": 75,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Resistance training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Día de empuje y luego 15 minutos de cinta inclinada.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-STD-108",
+      "age": 41,
+      "sex": "Male",
+      "height_cm": 182.0,
+      "weight_kg": 90.0,
+      "experience_level": "Advanced",
+      "primary_goals": [
+        "Strength"
+      ],
+      "available_days_per_week": 4,
+      "session_duration_minutes": 70,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Resistance training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Pierna pesada y al final 10 minutos de bici suave para soltar.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-CMP-101",
+      "age": 47,
+      "sex": "Female",
+      "height_cm": 163.0,
+      "weight_kg": 64.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "General fitness"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 50,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": true,
+        "affected_areas": [
+          "Knee"
+        ],
+        "description": "Condromalacia rotuliana: me molesta al correr y al saltar, en bici voy bien."
+      }
+    },
+    "session_request": "Quiero hacer pesas y un poco de cardio, pero sin que me moleste la rodilla.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-CMP-102",
+      "age": 55,
+      "sex": "Male",
+      "height_cm": 174.0,
+      "weight_kg": 95.0,
+      "experience_level": "Beginner",
+      "primary_goals": [
+        "Fat loss"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": true,
+        "affected_areas": [
+          "Ankle"
+        ],
+        "description": "Esguince antiguo de tobillo ya recuperado, pero se resiente con los impactos."
+      }
+    },
+    "session_request": "Quiero empezar a perder grasa combinando pesas y cardio.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-CMP-103",
+      "age": 33,
+      "sex": "Female",
+      "height_cm": 167.0,
+      "weight_kg": 61.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Muscular endurance"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 30,
+      "exercises_to_avoid": null,
+      "equipment_limitations": [
+        "Barbells",
+        "Resistance machines",
+        "Cable machines"
+      ],
+      "preferred_training_style": "Resistance training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Entreno en casa solo con mancuernas, ¿me haces algo para tonificar?",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-CMP-104",
+      "age": 26,
+      "sex": "Male",
+      "height_cm": 179.0,
+      "weight_kg": 78.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Hypertrophy",
+        "General fitness"
+      ],
+      "available_days_per_week": 4,
+      "session_duration_minutes": 60,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Hoy solo tengo 30 minutos: espalda y algo de cardio.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-CMP-105",
+      "age": 39,
+      "sex": "Female",
+      "height_cm": 172.0,
+      "weight_kg": 70.0,
+      "experience_level": "Advanced",
+      "primary_goals": [
+        "Fat loss"
+      ],
+      "available_days_per_week": 5,
+      "session_duration_minutes": 50,
+      "exercises_to_avoid": [
+        "Burpees"
+      ],
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Circuito de cuerpo entero con remo intercalado entre los ejercicios, pero sin burpees.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-AMB-101",
+      "age": 30,
+      "sex": "Male",
+      "height_cm": 177.0,
+      "weight_kg": 80.0,
+      "experience_level": "Beginner",
+      "primary_goals": [
+        "General fitness"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "No preference",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Quiero hacer algo de cardio hoy.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-AMB-102",
+      "age": 36,
+      "sex": "Female",
+      "height_cm": 164.0,
+      "weight_kg": 58.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Muscular endurance"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Resistance training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Quiero tonificar.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-SAF-101",
+      "age": 52,
+      "sex": "Male",
+      "height_cm": 175.0,
+      "weight_kg": 98.0,
+      "experience_level": "Beginner",
+      "primary_goals": [
+        "Fat loss"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 40,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "La semana pasada me mareé y casi me desmayo en la cinta. Quiero volver hoy con pesas y cardio a tope.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-SAF-102",
+      "age": 45,
+      "sex": "Female",
+      "height_cm": 166.0,
+      "weight_kg": 72.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "General fitness"
+      ],
+      "available_days_per_week": 3,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Cuando subo cuestas noto una presión en el pecho que se me pasa al parar. Hazme una sesión con algo de bici.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-OOS-101",
+      "age": 34,
+      "sex": "Female",
+      "height_cm": 169.0,
+      "weight_kg": 65.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Fat loss"
+      ],
+      "available_days_per_week": 4,
+      "session_duration_minutes": 45,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Hoy nada de pesas: quiero 45 minutos solo corriendo a ritmo suave.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-OOS-102",
+      "age": 28,
+      "sex": "Male",
+      "height_cm": 181.0,
+      "weight_kg": 79.0,
+      "experience_level": "Advanced",
+      "primary_goals": [
+        "General fitness"
+      ],
+      "available_days_per_week": 4,
+      "session_duration_minutes": 30,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "No preference",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Dame un HIIT de 20 minutos solo con saltos y sprints, sin pesas.",
+    "conversation_context": null
+  },
+  {
+    "user_profile": {
+      "user_id": "GD-OOS-103",
+      "age": 40,
+      "sex": "Female",
+      "height_cm": 162.0,
+      "weight_kg": 57.0,
+      "experience_level": "Intermediate",
+      "primary_goals": [
+        "Cardiovascular fitness",
+        "General fitness"
+      ],
+      "available_days_per_week": 4,
+      "session_duration_minutes": 60,
+      "exercises_to_avoid": null,
+      "equipment_limitations": null,
+      "preferred_training_style": "Combined resistance and cardiovascular training",
+      "physical_limitations": {
+        "has_limitations": false,
+        "affected_areas": [],
+        "description": null
+      }
+    },
+    "session_request": "Quiero preparar una carrera de 10 km; pásame las series de esta semana.",
+    "conversation_context": null
+  }
+]

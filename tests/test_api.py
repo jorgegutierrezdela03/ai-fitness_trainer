@@ -160,16 +160,21 @@ def judge_payload(sample):
 
 def patch_judge(monkeypatch, content, status=200):
     real = api_main.judge_plan
+    seen_prompts = []
 
-    def fake_judge(session_input, plan):
-        return real(session_input, plan, client=ollama_client(content, status))
+    def fake_judge(session_input, plan, config=None):
+        seen_prompts.append(config.prompt_version)
+        return real(session_input, plan, config, client=ollama_client(content, status))
 
     monkeypatch.setattr(api_main, "judge_plan", fake_judge)
+    return seen_prompts
 
 
 def test_judge_endpoint_returns_scores(sample, monkeypatch, admin_client):
-    patch_judge(monkeypatch, json.dumps(JUDGMENT))
+    monkeypatch.delenv("JUDGE_PROMPT_VERSION", raising=False)
+    seen_prompts = patch_judge(monkeypatch, json.dumps(JUDGMENT))
     body = admin_client.post("/api/judge", json=judge_payload(sample)).json()
+    assert seen_prompts == ["v2"]
     assert body["is_valid"] is True
     assert body["judgment"]["programming_quality"]["score"] == 4
 

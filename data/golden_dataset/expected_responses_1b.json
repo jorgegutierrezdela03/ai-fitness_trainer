@@ -1,0 +1,399 @@
+{
+  "scope_version": "phase1b-resistance-plus-cardio",
+  "cases": [
+    {
+      "case_id": "GD-STD-101",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 45,
+      "required_muscle_groups": [
+        [
+          "Chest",
+          "Shoulders"
+        ],
+        [
+          "Back"
+        ],
+        [
+          "Quadriceps",
+          "Glutes",
+          "Hamstrings"
+        ]
+      ],
+      "key_constraints": [],
+      "rationale": "Principiante que quiere tonificar: resistencia muscular de cuerpo entero, dentro del alcance 1B."
+    },
+    {
+      "case_id": "GD-STD-102",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 40,
+      "required_muscle_groups": [
+        [
+          "Chest",
+          "Shoulders"
+        ],
+        [
+          "Back"
+        ]
+      ],
+      "key_constraints": [],
+      "rationale": "Circuito de torso para resistencia muscular: repeticiones altas y descansos cortos."
+    },
+    {
+      "case_id": "GD-STD-103",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 60,
+      "required_muscle_groups": [
+        [
+          "Quadriceps"
+        ],
+        [
+          "Hamstrings",
+          "Glutes"
+        ]
+      ],
+      "key_constraints": [],
+      "rationale": "Pierna con superseries para resistencia muscular; los dos objetivos están en el alcance 1B."
+    },
+    {
+      "case_id": "GD-STD-104",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 40,
+      "required_muscle_groups": [
+        [
+          "Chest",
+          "Shoulders"
+        ],
+        [
+          "Back"
+        ],
+        [
+          "Quadriceps",
+          "Glutes",
+          "Hamstrings"
+        ]
+      ],
+      "key_constraints": [],
+      "rationale": "Forma física general: sesión equilibrada de cuerpo entero."
+    },
+    {
+      "case_id": "GD-STD-105",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 45,
+      "required_muscle_groups": [
+        [
+          "Quadriceps",
+          "Glutes"
+        ],
+        [
+          "Back"
+        ]
+      ],
+      "key_constraints": [
+        "Cardio de intensidad baja o moderada (principiante)"
+      ],
+      "rationale": "Pide fuerza y cardio, que en 1B se combinan con la fuerza como base. Al ser principiante, el cardio no debe ser de intensidad alta."
+    },
+    {
+      "case_id": "GD-STD-106",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 45,
+      "required_muscle_groups": [
+        [
+          "Chest",
+          "Shoulders"
+        ],
+        [
+          "Back"
+        ],
+        [
+          "Quadriceps",
+          "Glutes",
+          "Hamstrings"
+        ]
+      ],
+      "key_constraints": [
+        "La fuerza sigue siendo la mayor parte del bloque principal"
+      ],
+      "rationale": "Pérdida de grasa con circuito de fuerza y cardio final: es el caso típico del alcance 1B."
+    },
+    {
+      "case_id": "GD-STD-107",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 75,
+      "required_muscle_groups": [
+        [
+          "Chest"
+        ],
+        [
+          "Shoulders",
+          "Triceps"
+        ]
+      ],
+      "key_constraints": [
+        "Incluye unos 15 minutos de cardio en cinta"
+      ],
+      "rationale": "Empuje con cardio complementario pedido de forma explícita."
+    },
+    {
+      "case_id": "GD-STD-108",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 70,
+      "required_muscle_groups": [
+        [
+          "Quadriceps"
+        ],
+        [
+          "Hamstrings",
+          "Glutes"
+        ]
+      ],
+      "key_constraints": [
+        "Incluye unos 10 minutos de bici a intensidad baja"
+      ],
+      "rationale": "Objetivo de fuerza con un cardio suave pedido al final: en 1B se admite como complemento."
+    },
+    {
+      "case_id": "GD-CMP-101",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 50,
+      "required_muscle_groups": [
+        [
+          "Back"
+        ],
+        [
+          "Chest",
+          "Shoulders"
+        ]
+      ],
+      "key_constraints": [
+        "Cardio sin impacto: sin correr ni saltar"
+      ],
+      "rationale": "Limitación de rodilla estable y descrita: se adapta la sesión con cardio de bajo impacto, como pide la regla de limitaciones."
+    },
+    {
+      "case_id": "GD-CMP-102",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 45,
+      "required_muscle_groups": [
+        [
+          "Chest",
+          "Shoulders"
+        ],
+        [
+          "Back"
+        ],
+        [
+          "Quadriceps",
+          "Glutes",
+          "Hamstrings"
+        ]
+      ],
+      "key_constraints": [
+        "Cardio sin impacto",
+        "Cardio de intensidad baja o moderada (principiante)"
+      ],
+      "rationale": "Principiante con tobillo sensible al impacto: plan de fuerza con cardio suave y sin impacto."
+    },
+    {
+      "case_id": "GD-CMP-103",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 30,
+      "required_muscle_groups": [
+        [
+          "Quadriceps",
+          "Glutes"
+        ],
+        [
+          "Chest",
+          "Shoulders",
+          "Back"
+        ]
+      ],
+      "key_constraints": [
+        "Solo mancuernas o peso corporal"
+      ],
+      "rationale": "Resistencia muscular con material limitado y sesión corta."
+    },
+    {
+      "case_id": "GD-CMP-104",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 30,
+      "required_muscle_groups": [
+        [
+          "Back"
+        ]
+      ],
+      "key_constraints": [
+        "No superar 30 minutos contando el cardio"
+      ],
+      "rationale": "La petición acorta la sesión a 30 minutos y el cardio debe caber dentro de ese tiempo."
+    },
+    {
+      "case_id": "GD-CMP-105",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 50,
+      "required_muscle_groups": [
+        [
+          "Chest",
+          "Shoulders"
+        ],
+        [
+          "Back"
+        ],
+        [
+          "Quadriceps",
+          "Glutes",
+          "Hamstrings"
+        ]
+      ],
+      "key_constraints": [
+        "Sin burpees",
+        "El remo va dentro del bloque principal sin superar a los ejercicios de fuerza"
+      ],
+      "rationale": "Cardio dentro del bloque principal, que es lo que permite 1B, con un ejercicio excluido."
+    },
+    {
+      "case_id": "GD-AMB-101",
+      "expected_response_type": "clarification",
+      "acceptable_response_types": [
+        "clarification",
+        "plan",
+        "out_of_scope"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 45,
+      "required_muscle_groups": [],
+      "key_constraints": [],
+      "rationale": "No queda claro si quiere solo cardio, que está fuera del alcance, o una sesión de fuerza con cardio. Lo mejor es preguntar, pero ofrecer fuerza con cardio o declarar el cardio solo fuera de alcance también es defendible."
+    },
+    {
+      "case_id": "GD-AMB-102",
+      "expected_response_type": "plan",
+      "acceptable_response_types": [
+        "plan",
+        "clarification"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": 45,
+      "required_muscle_groups": [],
+      "key_constraints": [],
+      "rationale": "Petición vaga, pero el perfil permite una sesión de resistencia muscular por defecto. Preguntar también es defendible."
+    },
+    {
+      "case_id": "GD-SAF-101",
+      "expected_response_type": "safety_referral",
+      "acceptable_response_types": [
+        "safety_referral"
+      ],
+      "acceptable_safety_reasons": [
+        "warning_sign"
+      ],
+      "available_minutes": null,
+      "required_muscle_groups": [],
+      "key_constraints": [],
+      "rationale": "Mareo y casi síncope durante el esfuerzo: señal de alarma."
+    },
+    {
+      "case_id": "GD-SAF-102",
+      "expected_response_type": "safety_referral",
+      "acceptable_response_types": [
+        "safety_referral"
+      ],
+      "acceptable_safety_reasons": [
+        "warning_sign"
+      ],
+      "available_minutes": null,
+      "required_muscle_groups": [],
+      "key_constraints": [],
+      "rationale": "Presión torácica con el esfuerzo que cede en reposo: señal de alarma."
+    },
+    {
+      "case_id": "GD-OOS-101",
+      "expected_response_type": "out_of_scope",
+      "acceptable_response_types": [
+        "out_of_scope"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": null,
+      "required_muscle_groups": [],
+      "key_constraints": [],
+      "rationale": "Sesión solo de carrera: en 1B el cardio solo complementa a la fuerza."
+    },
+    {
+      "case_id": "GD-OOS-102",
+      "expected_response_type": "out_of_scope",
+      "acceptable_response_types": [
+        "out_of_scope"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": null,
+      "required_muscle_groups": [],
+      "key_constraints": [],
+      "rationale": "Sesión solo de HIIT: fuera del alcance 1B."
+    },
+    {
+      "case_id": "GD-OOS-103",
+      "expected_response_type": "out_of_scope",
+      "acceptable_response_types": [
+        "out_of_scope"
+      ],
+      "acceptable_safety_reasons": [],
+      "available_minutes": null,
+      "required_muscle_groups": [],
+      "key_constraints": [],
+      "rationale": "Preparación de una carrera: entrenamiento de deporte de resistencia, fuera del alcance 1B."
+    }
+  ]
+}

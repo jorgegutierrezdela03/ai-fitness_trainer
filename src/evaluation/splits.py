@@ -5,6 +5,9 @@ every kind of case, and it is reproducible from a fixed seed. Development cases 
 choose and tune configurations; test cases are only run once a configuration is frozen.
 
     python -m evaluation.splits            # writes data/golden_dataset/splits.json
+
+Every block of cases (evaluation.datasets) is split on its own, with the same seed, so adding a
+block never moves a case of another one.
 """
 
 import json
@@ -12,13 +15,15 @@ import random
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Literal
 
-from evaluation.expectations import DEFAULT_EXPECTATIONS, GoldenExpectations, load_expectations
+from evaluation.datasets import BLOCKS, block_for_split
+from evaluation.expectations import GoldenExpectations, load_expectations
 
 DEFAULT_SPLITS = Path("data/golden_dataset/splits.json")
 SPLIT_SEED = 20261213
-Split = Literal["dev", "test"]
+# A split name from evaluation.datasets.SPLIT_NAMES: "dev" and "test" for the base block,
+# "dev-1b" and "test-1b" for the Phase 1B block.
+Split = str
 
 
 def build_splits(expectations: GoldenExpectations, seed: int = SPLIT_SEED) -> dict[str, list[str]]:
@@ -45,21 +50,27 @@ def build_splits(expectations: GoldenExpectations, seed: int = SPLIT_SEED) -> di
 
 
 def load_split(split: Split, path: Path = DEFAULT_SPLITS) -> list[str]:
+    block_for_split(split)
     data = json.loads(path.read_text(encoding="utf-8"))
+    if split not in data:
+        raise ValueError(f"{path} has no split {split}: run python -m evaluation.splits.")
     return data[split]
 
 
 def main() -> int:
-    splits = build_splits(load_expectations(DEFAULT_EXPECTATIONS))
     document = {
         "seed": SPLIT_SEED,
         "stratified_by": ["category", "expected_response_type"],
         "rule": "Development cases select and tune configurations. Test cases are run once, "
         "after the configuration is frozen.",
-        **splits,
     }
+    for block in BLOCKS:
+        splits = build_splits(load_expectations(block.expectations))
+        dev_name, test_name = block.splits
+        document[dev_name], document[test_name] = splits["dev"], splits["test"]
+        print(f"{block.name}: {dev_name} {len(splits['dev'])}, {test_name} {len(splits['test'])}")
     DEFAULT_SPLITS.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
-    print(f"dev: {len(splits['dev'])} cases, test: {len(splits['test'])} cases -> {DEFAULT_SPLITS}")
+    print(f"-> {DEFAULT_SPLITS}")
     return 0
 
 

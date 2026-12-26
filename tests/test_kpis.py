@@ -201,3 +201,31 @@ def test_level_and_injury_only_count_users_they_apply_to(tmp_path):
     result = kpis(tmp_path, {c: plan("Shoulders") for c in ("GD-STD-01", "GD-STD-03", "GD-CMP-01")})
     assert counts(result["level"]) == (1, 1)
     assert counts(result["injury"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    "metadata, name",
+    [
+        ({"model": "judge"}, "judge"),
+        ({"model": "judge", "prompt_version": "v2"}, "judge (prompt v2)"),
+    ],
+)
+def test_judge_name_carries_a_non_default_prompt_version(tmp_path, metadata, name):
+    score = {"reasoning": "ok", "score": 4}
+    output = plan("Chest", "Triceps")
+    judgment = {key: score for key in JUDGE_KEYS} | {"overall_summary": "ok", "critical_flags": []}
+    judged = {
+        "case_id": "GD-STD-03",
+        "raw_output": json.dumps(output),
+        "judge": {"is_valid": True, "metadata": metadata, "judgment": judgment},
+    }
+    run = load_run(write_run(tmp_path, "run", {"GD-STD-03": output}, judged))
+    assert run.judge_model == name
+
+
+JUDGE_KEYS = (
+    "profile_alignment",
+    "request_adherence",
+    "programming_quality",
+    "safety_and_compatibility",
+)

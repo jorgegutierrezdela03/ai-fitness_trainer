@@ -186,6 +186,7 @@ def test_scope_change_is_one_change_and_old_runs_count_as_phase_1(tmp_path):
     assert "| Alcance | `phase1-strength-hypertrophy` | `phase1b-resistance-plus-cardio` |" in text
     assert "| Prompt |" not in text
     assert "Cambian" not in text
+    assert "Cambia el alcance" in text
 
 
 def test_snapshot_uses_the_labels_of_its_dataset_block(tmp_path):

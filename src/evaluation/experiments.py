@@ -343,6 +343,11 @@ def compare(base: dict[str, Any], candidate: dict[str, Any]) -> str:
         warnings.append(
             "Las instantáneas se puntuaron con etiquetas distintas: vuelve a generarlas."
         )
+    if "scope" in changed:
+        warnings.append(
+            "Cambia el alcance: «Dentro del alcance» se mide con el alcance de cada ejecución, "
+            "así que esa fila no compara lo mismo en las dos columnas."
+        )
     judges = {base.get("judge_model"), candidate.get("judge_model")} - {None}
     if len(judges) > 1:
         warnings.append("Las notas del juez vienen de modelos distintos y no son comparables.")

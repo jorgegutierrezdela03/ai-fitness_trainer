@@ -152,7 +152,7 @@ Uno por fila, en orden. La decisión se copia de la ficha. La ronda de selecció
 
 | ID | Fecha | Cambio respecto al baseline A | Ficha | Decisión |
 |---|---|---|---|---|
-| E1 | 2026-12-26 | Alcance 1B: más objetivos y cardio como complemento (`--config E1`) | `docs/experiments/E1.md` (pendiente) | En curso |
+| E1 | 2026-12-27 | Alcance 1B: más objetivos y cardio como complemento (`--config E1`) | [`E1.md`](experiments/E1.md) | Propuesta: seguir iterando (regresión en GD-OOS-01) |
 
 ## 5. Ejecuciones registradas
 
@@ -174,4 +174,7 @@ index`: no la edites a mano.
 | `baseline-dev_C6` (A) | 2026-12-14 | dev | `qwen2.5:7b` | v3 | v2 | 1 | 0/2 | 2/2 | 28/30 | 26/30 | 0,60 | 0,74 | 3,03 | 60,8 |
 | `baseline-dev_C4` | 2026-12-14 | dev | `llama3.1:8b` | v3 | v2 | 1 | 0/2 | 2/2 | 29/30 | 27/30 | 0,30 | 0,91 | 2,37 | 47,0 |
 | `baseline-A_test_C6` (A) | 2026-12-16 | test | `qwen2.5:7b` | v3 | v2 | 1 | 0/3 | 2/3 | 30/30 | 29/30 | 0,58 | 0,82 | 3,36 | 47,5 |
+| `baseline-dev-1b_C6` (A) | 2026-12-26 | dev-1b | `qwen2.5:7b` | v3 | v2 | 1 | 0/1 | 1/1 | 10/10 | 9/10 | 0,78 | 0,82 | 3,31 | 63,4 |
+| `exp-E1_dev-1b` | 2026-12-26 | dev-1b | `qwen2.5:7b` | v3 | v2 | 1B | 0/1 | 1/1 | 9/10 | 8/10 | 0,63 | 0,82 | 3,41 | 103,2 |
+| `exp-E1_dev` | 2026-12-27 | dev | `qwen2.5:7b` | v3 | v2 | 1B | 0/2 | 2/2 | 28/30 | 25/30 | 0,66 | 0,70 | 2,95 | 103,0 |
 <!-- experiments:index:end -->

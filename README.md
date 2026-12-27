@@ -17,7 +17,7 @@ Construir una línea base reproducible que reciba un perfil de usuario y una pet
 - Entorno de gimnasio convencional.
 - Entrada: perfil estructurado + petición en español.
 - Salida: una respuesta JSON de tipo `plan`, `clarification`, `safety_referral` u `out_of_scope`.
-- Modelos de pesos abiertos ejecutados localmente como primera opción.
+- Modelos de pesos abiertos servidos mediante OpenRouter.
 - Sin nutrición, Computer Vision, voz, RL ni aplicación final en esta fase.
 
 ### Ampliar el alcance

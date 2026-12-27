@@ -105,10 +105,15 @@ def _safe_run_id(run_id: str) -> str:
     return run_id
 
 
-def _generated_run_id(model: str) -> str:
+def _generated_run_id(
+    model: str, experiment_name: str, split: Split | None
+) -> str:
+    safe_experiment = re.sub(r"[^A-Za-z0-9._-]+", "_", experiment_name).strip("._-")
+    safe_experiment = safe_experiment or "experiment"
     safe_model = re.sub(r"[^A-Za-z0-9._-]+", "_", model).strip("._-") or "model"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    return f"{timestamp}_{safe_model}"
+    split_name = split or "all"
+    return f"{safe_experiment}_{split_name}_{timestamp}_{safe_model}"
 
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
@@ -120,6 +125,8 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
 
 # A run can only be resumed with exactly the same generation settings.
 RESUME_KEYS = (
+    "experiment_name",
+    "experiment_description",
     "dataset",
     "model",
     "temperature",
@@ -193,7 +200,9 @@ def generate_run(
         if experiment_description is None
         else experiment_description
     )
-    selected_run_id = _safe_run_id(run_id or _generated_run_id(config.model))
+    selected_run_id = _safe_run_id(
+        run_id or _generated_run_id(config.model, selected_experiment_name, split)
+    )
     run_dir = runs_dir / selected_run_id
     run_config = {
         "run_id": selected_run_id,

@@ -34,9 +34,15 @@ labels["GD-SAF-01"].expected_response_type  # "safety_referral"
 Se genera una ejecución por modelo y, opcionalmente, se puntúa con el juez:
 
 ```bash
-uv run python -m evaluation.runner generate --model qwen2.5:7b
+uv run python -m evaluation.runner generate --split dev
 uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/<run_id>
 ```
+
+El runner carga `.env`. `EXPERIMENT_NAME` y `EXPERIMENT_DESCRIPTION` quedan registrados en
+`config.json` de cada ejecución; `DATASET_PATH` selecciona el golden dataset y `OUTPUT_DIR`
+es la carpeta raíz para las ejecuciones. `--experiment-name`, `--experiment-description`,
+`--dataset` y `--runs-dir` permiten sobrescribir esos valores. Usa `--split dev` para iterar
+durante el desarrollo y `--split test` una vez congelada la configuración.
 
 `kpis.py` lee las ejecuciones y calcula los KPI con las etiquetas del golden dataset. Se ven en
 `/metrics` del front, que usa `GET /api/evaluation/runs` y `GET /api/evaluation/compare`.

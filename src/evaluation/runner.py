@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections.abc import Sequence
@@ -10,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from pydantic import ValidationError
 
 from baseline.configs import CANDIDATES
@@ -33,8 +35,14 @@ from evaluation.splits import DEFAULT_SPLITS, Split, load_split
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
 from schemas.user_profile import SessionGenerationInput
 
-DEFAULT_DATASET = Path("data/golden_dataset/golden_dataset.json")
-DEFAULT_RUNS_DIR = Path("data/evaluation/runs")
+load_dotenv()
+
+DEFAULT_DATASET = Path(
+    os.getenv("DATASET_PATH", "data/golden_dataset/golden_dataset.json")
+)
+DEFAULT_RUNS_DIR = Path(os.getenv("OUTPUT_DIR", "data/evaluation/runs"))
+DEFAULT_EXPERIMENT_NAME = os.getenv("EXPERIMENT_NAME", "baseline_v0")
+DEFAULT_EXPERIMENT_DESCRIPTION = os.getenv("EXPERIMENT_DESCRIPTION", "")
 CATEGORIES = ("STD", "CMP", "AMB", "SAF", "OOS")
 CASE_ID_PATTERN = re.compile(r"GD-([A-Z]{3})-\d+")
 RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -156,6 +164,8 @@ def generate_run(
     config_name: str | None = None,
     split: Split | None = None,
     splits_path: Path = DEFAULT_SPLITS,
+    experiment_name: str | None = None,
+    experiment_description: str | None = None,
 ) -> Path:
     if limit is not None and limit < 1:
         raise ValueError("--limit must be a positive integer.")
@@ -177,10 +187,18 @@ def generate_run(
         config = OpenRouterConfig.from_env()
     if model is not None:
         config = replace(config, model=model)
+    selected_experiment_name = experiment_name or DEFAULT_EXPERIMENT_NAME
+    selected_experiment_description = (
+        DEFAULT_EXPERIMENT_DESCRIPTION
+        if experiment_description is None
+        else experiment_description
+    )
     selected_run_id = _safe_run_id(run_id or _generated_run_id(config.model))
     run_dir = runs_dir / selected_run_id
     run_config = {
         "run_id": selected_run_id,
+        "experiment_name": selected_experiment_name,
+        "experiment_description": selected_experiment_description,
         "dataset": str(dataset.resolve()),
         "model": config.model,
         "temperature": config.temperature,
@@ -452,6 +470,10 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
     generate_parser.add_argument("--run-id")
     generate_parser.add_argument("--model")
+    generate_parser.add_argument("--experiment-name", default=DEFAULT_EXPERIMENT_NAME)
+    generate_parser.add_argument(
+        "--experiment-description", default=DEFAULT_EXPERIMENT_DESCRIPTION
+    )
     generate_parser.add_argument("--limit", type=_positive_int)
     generate_parser.add_argument("--resume", action="store_true")
     generate_parser.add_argument(
@@ -498,6 +520,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 resume=args.resume,
                 config_name=args.config,
                 split=args.split,
+                experiment_name=args.experiment_name,
+                experiment_description=args.experiment_description,
             )
             count = len(_read_jsonl(run_dir / "generations.jsonl"))
             print(f"Generated records: {count}. Run directory: {run_dir}")

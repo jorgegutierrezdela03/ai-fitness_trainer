@@ -6,8 +6,8 @@ import httpx
 import pytest
 from test_kpis import INPUTS, LABELS, REFERRAL, plan, write_run
 
-from baseline.configs import BASELINE, CANDIDATES, PARENTS
-from baseline.generator import OllamaConfig, build_payload, generate_session
+from baseline.configs import BASELINE, CANDIDATES, OPENROUTER_BASELINE, PARENTS
+from baseline.generator import OpenRouterConfig, build_payload, generate_session
 from baseline.prompt import prompt_sha256, render_system_prompt
 from baseline.safety_rules import match_rule
 from evaluation.baseline_selection import identical_outputs, rank
@@ -108,7 +108,7 @@ def test_rules_v2_add_rehabilitation_surgery_and_neurological_signs(request_text
 
 
 def test_rule_match_returns_referral_without_calling_the_model():
-    config = OllamaConfig(safety_rules="v1")
+    config = OpenRouterConfig(safety_rules="v1")
     result = generate_session(session("Me dio dolor en el pecho"), config, failing_client())
     assert result.is_valid
     assert result.source == "rule" and result.rule_id == "chest_pain"
@@ -118,10 +118,12 @@ def test_rule_match_returns_referral_without_calling_the_model():
 
 def test_rules_can_be_disabled():
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"message": {"content": json.dumps(REFERRAL)}})
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": json.dumps(REFERRAL)}}]}
+        )
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    config = OllamaConfig(safety_rules=None)
+    config = OpenRouterConfig(safety_rules=None)
     result = generate_session(session("Me dio dolor en el pecho"), config, client)
     assert result.source == "model"
 
@@ -129,10 +131,10 @@ def test_rules_can_be_disabled():
 # --- Configurations ----------------------------------------------------------------------
 
 
-def test_payload_uses_context_size_and_prompt_version():
-    config = OllamaConfig(num_ctx=8192, prompt_version="v2")
+def test_payload_uses_prompt_version_and_not_the_context_size():
+    config = OpenRouterConfig(num_ctx=8192, prompt_version="v2")
     payload = build_payload(session("Rutina de pierna"), config)
-    assert payload["options"]["num_ctx"] == 8192
+    assert "num_ctx" not in json.dumps({k: v for k, v in payload.items() if k != "messages"})
     assert payload["messages"][0]["content"] == render_system_prompt(version="v2")
 
 
@@ -146,7 +148,14 @@ def test_prompt_versions_differ_and_render_v1_by_default():
 
 
 def test_each_candidate_changes_one_thing_from_its_parent():
-    assert CANDIDATES[BASELINE] == OllamaConfig()
+    # OpenRouter serves llama but not qwen, so its baseline is C4: baseline A's settings (C6)
+    # with llama. OpenRouterConfig's defaults are that configuration.
+    assert CANDIDATES[OPENROUTER_BASELINE] == OpenRouterConfig()
+    assert [
+        key
+        for key, value in vars(CANDIDATES[BASELINE]).items()
+        if value != vars(OpenRouterConfig())[key]
+    ] == ["model"]
     assert set(PARENTS) == set(CANDIDATES) - {"C0"}
     for name, parent in PARENTS.items():
         before, after = vars(CANDIDATES[parent]), vars(CANDIDATES[name])

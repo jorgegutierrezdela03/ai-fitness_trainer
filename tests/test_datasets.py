@@ -64,7 +64,13 @@ def test_a_phase_1b_split_reads_its_own_dataset_and_records_the_scope(tmp_path, 
 
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(runner, "generate_session", fake_generate)
-    run_dir = runner.generate_run(runs_dir=tmp_path, run_id="e1", config_name="E1", split="dev-1b")
+    run_dir = runner.generate_run(
+        runs_dir=tmp_path,
+        run_id="e1",
+        config_name="E1",
+        model="meta-llama/llama-3.1-8b-instruct",
+        split="dev-1b",
+    )
     config = json.loads((run_dir / "run_config.json").read_text(encoding="utf-8"))
     records = runner._read_jsonl(run_dir / "generations.jsonl")
     assert config["scope"] == PHASE_1B_SCOPE.version

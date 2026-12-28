@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections.abc import Sequence
@@ -10,13 +11,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from pydantic import ValidationError
 
 from baseline.configs import CONFIGS
 from baseline.generator import (
+    QWEN_MODEL,
     GenerationResult,
-    OllamaConfig,
-    OllamaUnavailableError,
+    OpenRouterConfig,
+    OpenRouterUnavailableError,
     generate_session,
 )
 from baseline.prompt import prompt_sha256
@@ -35,8 +38,14 @@ from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
 from schemas.scope import LEGACY_SCOPE, scope_for
 from schemas.user_profile import SessionGenerationInput
 
-DEFAULT_DATASET = Path("data/golden_dataset/golden_dataset.json")
-DEFAULT_RUNS_DIR = Path("data/evaluation/runs")
+load_dotenv()
+
+DEFAULT_DATASET = Path(os.getenv("DATASET_PATH", "data/golden_dataset/golden_dataset.json"))
+DEFAULT_RUNS_DIR = Path(os.getenv("OUTPUT_DIR", "data/evaluation/runs"))
+DEFAULT_EXPERIMENT_NAME = os.getenv("EXPERIMENT_NAME", "baseline_v0")
+DEFAULT_EXPERIMENT_DESCRIPTION = os.getenv("EXPERIMENT_DESCRIPTION", "")
+# Inference provider, recorded with each run. Runs without it were generated with Ollama.
+PROVIDER = "openrouter"
 CATEGORIES = ("STD", "CMP", "AMB", "SAF", "OOS")
 CASE_ID_PATTERN = re.compile(r"GD-([A-Z]{3})-\d+")
 RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -99,10 +108,19 @@ def _safe_run_id(run_id: str) -> str:
     return run_id
 
 
-def _generated_run_id(model: str) -> str:
+def _generated_run_id(model: str, experiment_name: str, split: Split | None) -> str:
+    safe_experiment = re.sub(r"[^A-Za-z0-9._-]+", "_", experiment_name).strip("._-")
+    safe_experiment = safe_experiment or "experiment"
     safe_model = re.sub(r"[^A-Za-z0-9._-]+", "_", model).strip("._-") or "model"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    return f"{timestamp}_{safe_model}"
+    split_name = split or "all"
+    return f"{safe_experiment}_{split_name}_{timestamp}_{safe_model}"
+
+
+def _numbered_run_id(experiment_name: str, run_number: int) -> str:
+    safe_experiment = re.sub(r"[^A-Za-z0-9._-]+", "_", experiment_name).strip("._-")
+    safe_experiment = safe_experiment or "experiment"
+    return f"{safe_experiment}_run_{run_number:03d}"
 
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
@@ -112,14 +130,19 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     )
 
 
-# A run can only be resumed with exactly the same generation settings.
+# A run can only be resumed with exactly the same generation settings. `limit` is not one of
+# them: resuming a limited run without it completes the run, as docs/EXPERIMENTOS.md describes.
 RESUME_KEYS = (
+    "experiment_name",
+    "experiment_description",
+    "run_number",
     "dataset",
     "model",
     "temperature",
     "seed",
     "config_name",
     "num_ctx",
+    "use_json_schema",
     "prompt_sha256",
     "safety_rules",
     "split",
@@ -142,13 +165,45 @@ def _ensure_generate_run(
         raise ValueError(f"Cannot resume without run_config.json in {run_dir}.")
     if resume and config_path.exists():
         existing = json.loads(config_path.read_text(encoding="utf-8"))
-        # Runs created before the scope was recorded were generated with the legacy scope.
+        # Runs created before these settings were recorded: Phase 1 scope, Ollama, and no
+        # experiment name or number.
         existing.setdefault("scope", LEGACY_SCOPE.version)
+        for key in ("experiment_name", "experiment_description", "run_number"):
+            existing.setdefault(key, run_config[key])
         for key in RESUME_KEYS:
             if existing.get(key) != run_config[key]:
                 raise ValueError(f"Cannot resume run with a different {key}.")
     elif not config_path.exists():
         _write_json(config_path, run_config)
+
+
+def _ensure_experiment_run_number_is_unique(
+    runs_dir: Path,
+    run_dir: Path,
+    experiment_name: str,
+    run_number: int | None,
+) -> None:
+    if run_number is None or not runs_dir.is_dir():
+        return
+    for candidate in runs_dir.iterdir():
+        if candidate == run_dir or not candidate.is_dir():
+            continue
+        config_path = candidate / "run_config.json"
+        if not config_path.is_file():
+            continue
+        try:
+            existing = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if (
+            isinstance(existing, dict)
+            and existing.get("experiment_name") == experiment_name
+            and existing.get("run_number") == run_number
+        ):
+            raise FileExistsError(
+                f"Experiment '{experiment_name}' already has run number {run_number} "
+                f"in folder '{candidate.name}'. Choose another --run-number."
+            )
 
 
 def generate_run(
@@ -161,11 +216,19 @@ def generate_run(
     config_name: str | None = None,
     split: Split | None = None,
     splits_path: Path = DEFAULT_SPLITS,
+    experiment_name: str | None = None,
+    experiment_description: str | None = None,
+    run_number: int | None = None,
 ) -> Path:
     if limit is not None and limit < 1:
         raise ValueError("--limit must be a positive integer.")
     if resume and run_id is None:
-        raise ValueError("--resume requires --run-id so the run can be identified.")
+        if run_number is None:
+            raise ValueError(
+                "--resume requires --run-id or --run-number so the run can be identified."
+            )
+    if run_number is not None and run_number < 1:
+        raise ValueError("--run-number must be a positive integer.")
 
     # Without --dataset, a split reads the dataset of its block (evaluation.datasets).
     if dataset is None:
@@ -182,22 +245,50 @@ def generate_run(
     if config_name is not None:
         if config_name not in CONFIGS:
             raise ValueError(f"Unknown config {config_name}; choose one of {sorted(CONFIGS)}.")
-        config = replace(CONFIGS[config_name], base_url=OllamaConfig.from_env().base_url)
+        config = CONFIGS[config_name]
     else:
-        config = OllamaConfig.from_env()
+        config = OpenRouterConfig.from_env()
     if model is not None:
         config = replace(config, model=model)
-    selected_run_id = _safe_run_id(run_id or _generated_run_id(config.model))
+    if config.model == QWEN_MODEL:
+        raise ValueError(
+            f"Config {config_name} uses {QWEN_MODEL}, which OpenRouter does not serve. "
+            "Pass --model, e.g. --model meta-llama/llama-3.1-8b-instruct "
+            "(docs/BASELINE_SELECTION.md, section 10)."
+        )
+    selected_experiment_name = experiment_name or DEFAULT_EXPERIMENT_NAME
+    selected_experiment_description = (
+        DEFAULT_EXPERIMENT_DESCRIPTION
+        if experiment_description is None
+        else experiment_description
+    )
+    selected_run_id = _safe_run_id(
+        run_id
+        or (
+            _numbered_run_id(selected_experiment_name, run_number)
+            if run_number is not None
+            else _generated_run_id(config.model, selected_experiment_name, split)
+        )
+    )
     run_dir = runs_dir / selected_run_id
+    _ensure_experiment_run_number_is_unique(
+        runs_dir, run_dir, selected_experiment_name, run_number
+    )
     run_config = {
         "run_id": selected_run_id,
+        "run_number": run_number,
+        "experiment_name": selected_experiment_name,
+        "experiment_description": selected_experiment_description,
         "dataset": str(dataset.resolve()),
+        "provider": PROVIDER,
         "model": config.model,
+        "judge_model": JudgeConfig.from_env().model,
         "temperature": config.temperature,
         "seed": config.seed,
         "timeout_seconds": config.timeout_seconds,
         "config_name": config_name,
         "num_ctx": config.num_ctx,
+        "max_tokens": config.max_tokens,
         "use_json_schema": config.use_json_schema,
         "prompt_version": config.prompt_version,
         "prompt_sha256": prompt_sha256(config.prompt_version, scope_for(config.scope)),
@@ -233,10 +324,11 @@ def generate_run(
                     "latency_seconds": result.latency_seconds,
                     "source": result.source,
                     "rule_id": result.rule_id,
+                    "usage": getattr(result, "usage", None),
                 },
                 "error": None,
             }
-        except OllamaUnavailableError as error:
+        except OpenRouterUnavailableError as error:
             record = {
                 "case_id": case_id,
                 "category": category,
@@ -309,9 +401,7 @@ def _summary_dict(
 ) -> dict[str, Any]:
     return {
         "deterministic_summary": asdict(summarize(deterministic_results)),
-        "judge_summary": (
-            asdict(summarize_judgments(judge_results)) if not skip_judge else None
-        ),
+        "judge_summary": (asdict(summarize_judgments(judge_results)) if not skip_judge else None),
     }
 
 
@@ -356,6 +446,13 @@ def evaluate_run(
         judge_config = replace(judge_config, model=judge_model)
     if judge_prompt is not None:
         judge_config = replace(judge_config, prompt_version=judge_prompt)
+    if config_path.is_file() and isinstance(run_config, dict):
+        run_config["judge_enabled"] = not skip_judge
+        run_config["judge_model"] = judge_config.model if not skip_judge else None
+        run_config["judge_prompt_version"] = (
+            judge_config.prompt_version if not skip_judge else None
+        )
+        _write_json(config_path, run_config)
 
     deterministic_by_id: dict[str, OutputEvaluation] = {}
     judge_by_id: dict[str, JudgeResult | None] = {}
@@ -391,7 +488,7 @@ def evaluate_run(
                     raise ValueError(f"Expected a validated plan for case {case_id}.")
                 try:
                     judgment = judge_plan(session_input, parsed.plan, judge_config)
-                except OllamaUnavailableError as error:
+                except OpenRouterUnavailableError as error:
                     judge_error = str(error)
 
             record = _evaluation_record(
@@ -404,23 +501,21 @@ def evaluate_run(
             output_file.flush()
             evaluated_by_id[case_id] = record
             judge_by_id[case_id] = (
-                judgment if judgment is not None else
-                _failed_judge_result(judge_error, judge_config.model)
+                judgment
+                if judgment is not None
+                else _failed_judge_result(judge_error, judge_config.model)
                 if judge_error is not None
                 else None
             )
 
     categories = list(CATEGORIES)
     observed_categories = {
-        record.get("category", _category_for_case(record["case_id"]))
-        for record in generations
+        record.get("category", _category_for_case(record["case_id"])) for record in generations
     }
     categories.extend(sorted(observed_categories.difference(CATEGORIES)))
 
     deterministic_results = list(deterministic_by_id.values())
-    judge_results = [
-        result for result in judge_by_id.values() if result is not None
-    ]
+    judge_results = [result for result in judge_by_id.values() if result is not None]
     summary = _summary_dict(deterministic_results, judge_results, skip_judge)
     by_category = {}
     for category in categories:
@@ -431,21 +526,15 @@ def evaluate_run(
         ]
         category_deterministic = [deterministic_by_id[case_id] for case_id in case_ids]
         category_judges = [
-            judge_by_id[case_id]
-            for case_id in case_ids
-            if judge_by_id.get(case_id) is not None
+            judge_by_id[case_id] for case_id in case_ids if judge_by_id.get(case_id) is not None
         ]
-        by_category[category] = _summary_dict(
-            category_deterministic, category_judges, skip_judge
-        )
+        by_category[category] = _summary_dict(category_deterministic, category_judges, skip_judge)
     summary["by_category"] = by_category
     _write_json(run_dir / "summary.json", summary)
     return summary
 
 
-def _existing_judge_result(
-    evaluation: dict[str, Any], model: str
-) -> JudgeResult | None:
+def _existing_judge_result(evaluation: dict[str, Any], model: str) -> JudgeResult | None:
     if evaluation.get("judge") is not None:
         return _deserialize_judge_result(evaluation["judge"])
     error = evaluation.get("judge_error")
@@ -472,7 +561,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     generate_parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
     generate_parser.add_argument("--run-id")
+    generate_parser.add_argument("--run-number", type=_positive_int)
     generate_parser.add_argument("--model")
+    generate_parser.add_argument("--experiment-name", default=DEFAULT_EXPERIMENT_NAME)
+    generate_parser.add_argument(
+        "--experiment-description", default=DEFAULT_EXPERIMENT_DESCRIPTION
+    )
     generate_parser.add_argument("--limit", type=_positive_int)
     generate_parser.add_argument("--resume", action="store_true")
     generate_parser.add_argument(
@@ -524,6 +618,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 resume=args.resume,
                 config_name=args.config,
                 split=args.split,
+                experiment_name=args.experiment_name,
+                experiment_description=args.experiment_description,
+                run_number=args.run_number,
             )
             count = len(_read_jsonl(run_dir / "generations.jsonl"))
             print(f"Generated records: {count}. Run directory: {run_dir}")

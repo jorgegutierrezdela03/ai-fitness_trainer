@@ -263,10 +263,10 @@ export function TrainerScreen({ apiBaseUrl, day: plannedDay, routineId, onBack }
   const modelProblem =
     health === null
       ? null
-      : health.ollama !== "ok"
-        ? "Ollama no responde. Arráncalo con `ollama serve` o la app de Ollama."
+      : health.openrouter !== "configured"
+        ? "Falta la clave de OpenRouter. Añade OPENROUTER_API_KEY al .env del backend."
         : !health.model_available
-          ? `El modelo ${health.model} no está descargado. Ejecuta \`ollama pull ${health.model}\`.`
+          ? "No hay modelo de generación configurado. Añade OPENROUTER_MODEL al .env del backend."
           : null;
 
   return (
@@ -465,7 +465,7 @@ export function TrainerScreen({ apiBaseUrl, day: plannedDay, routineId, onBack }
               {isGenerating ? "Generando…" : savedId ? "Generar una nueva versión" : "Generar rutina"}
             </Button>
             {isGenerating ? (
-              <Muted className="text-center">El modelo local puede tardar hasta un minuto.</Muted>
+              <Muted className="text-center">La generación puede tardar hasta un minuto.</Muted>
             ) : null}
             {submitted && !isValid ? (
               <StatusText tone="error" size="xs" className="text-center">
@@ -511,7 +511,7 @@ export function TrainerScreen({ apiBaseUrl, day: plannedDay, routineId, onBack }
           ) : null}
           {isAdmin && result?.response?.response_type === "plan" && health && !health.judge_model_available ? (
             <Notice tone="warning">
-              {`El juez ${health.judge_model} no está descargado. Ejecuta \`ollama pull ${health.judge_model}\`.`}
+              {"No hay modelo para el juez. Añade JUDGE_MODEL al .env del backend."}
             </Notice>
           ) : null}
         </>

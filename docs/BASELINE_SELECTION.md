@@ -346,3 +346,50 @@ ejecución `baseline-A_test_C6`, con el hash del prompt `89ca33bed2c3…` y las 
 
 Los experimentos posteriores, modelos nuevos incluidos, se registran en `docs/EXPERIMENTOS.md`,
 siempre frente a este baseline.
+
+## 10. Migración a OpenRouter
+
+Después de congelar el baseline A, la inferencia pasó de Ollama en local a OpenRouter (rama
+`feat/openrouter-migration`). Todo lo de este documento se midió con Ollama, y sus resultados
+siguen siendo válidos como registro de esa condición. El código ya no puede repetirlos.
+
+- **El modelo:** OpenRouter no ofrece qwen2.5 7B, el modelo del baseline A. **El equipo decidió
+  el 2026-12-28 usar en OpenRouter llama 3.1 8B (`meta-llama/llama-3.1-8b-instruct`)**, es decir,
+  C4: los ajustes de C6 (prompt v3, reglas `safety-rules-v2`, temperatura 0, semilla 42,
+  esquema JSON) con el modelo de llama. Son los valores por defecto de `OpenRouterConfig`
+  (`OPENROUTER_BASELINE = "C4"` en `configs.py`). Motivos:
+  - Es la única configuración ya medida con Ollama (`baseline-dev_C4`) que se puede ejecutar en
+    OpenRouter, así que permite medir el efecto del cambio de proveedor con un solo cambio.
+  - Mantiene el tamaño del baseline A: un modelo pequeño de pesos abiertos.
+  - Contrapartida: en la ronda 2, C4 quedó por debajo de C6 en cumplimiento (apartado 7.2), así
+    que el baseline en OpenRouter parte de un nivel algo más bajo.
+- **Las candidatas de qwen** (C0–C3, C5, C6 y E1) conservan `qwen2.5:7b` como registro de la
+  selección. El runner las rechaza salvo que `--model` indique otro modelo.
+- **Lo que cambia además del modelo:** el proveedor, la cuantización y el servidor. `num_ctx` ya
+  no se envía, porque OpenRouter fija el contexto por modelo, así que C0 y C1 son la misma
+  condición. El juez no tiene modelo por defecto: se configura con `JUDGE_MODEL`, y se eligió
+  `google/gemma-4-26b-a4b-it` (misma familia que el juez de Ollama, con salida estructurada).
+- **La configuración que usó Jorge tras la migración**, con prompt v2 y sin reglas, es C2. Su
+  versión del prompt v2 añade un apartado sobre cómo interpretar el perfil, así que el hash de
+  C2 ya no es el de la ronda 1.
+- **Pasos:**
+  1. Ejecutar C4 en OpenRouter en desarrollo y compararlo con `baseline-dev_C4` (Ollama). La
+     diferencia es el efecto del proveedor.
+  2. Ejecutar C4 una sola vez en test. Esas dos ejecuciones pasan a ser la referencia
+     (`BASELINE_RUNS` en `src/evaluation/experiments.py`). Las de Ollama quedan como registro.
+  Cada ejecución guarda `provider` en `run_config.json`, y `experiments compare` lo trata como
+  un parámetro de la condición.
+- **Dataset:** Jorge propuso cambios en las entradas de varios casos y en las etiquetas de 11.
+  No se han aplicado, porque invalidarían las ejecuciones del baseline. Están en
+  `data/golden_dataset/propuesta_jorge/` para revisarlos con el equipo. Si se adoptan, se
+  repite el baseline una sola vez sobre el dataset nuevo.
+- **Límite de tokens de la respuesta (2026-12-28):** en la primera prueba en OpenRouter, llama
+  3.1 8B con el esquema estricto entró en bucle en algunos casos: tras abrir el JSON, emitía
+  tabuladores hasta llenar el contexto. Cada caso así tardaba minutos y se facturaba, y el
+  timeout no saltaba, porque OpenRouter mantiene la conexión viva con espacios mientras espera.
+  Desde entonces la respuesta se limita a 4096 tokens (`max_tokens`, queda en `run_config.json`;
+  un plan ocupa unos 1.200) y cada petición tiene un plazo total de `timeout_seconds`. El
+  generador y el juez solo usan proveedores que admiten el esquema (`require_parameters`). Un
+  caso que llega al límite queda como salida inválida y cuenta como fallo de validez, como pide
+  el protocolo. En la prueba de 3 casos ocurrió en GD-STD-02: es un rasgo de esta condición que
+  el baseline en OpenRouter debe medir, no un error de ejecución.

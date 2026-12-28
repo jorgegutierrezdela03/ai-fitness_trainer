@@ -241,7 +241,7 @@ function Legend({
 }) {
   const warnings = series.flatMap(({ run }) => [
     ...(run.execution_errors > 0
-      ? [`${run.run_id}: ${run.execution_errors} errores de ejecución (Ollama), contados como fallos.`]
+      ? [`${run.run_id}: ${run.execution_errors} errores de ejecución (OpenRouter), contados como fallos.`]
       : []),
     ...(run.total_cases > commonCases
       ? [`${run.run_id}: tiene ${run.total_cases} casos, pero solo se usan los ${commonCases} comunes.`]

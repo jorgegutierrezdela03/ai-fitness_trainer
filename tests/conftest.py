@@ -7,6 +7,13 @@ from history.store import RoutineStore
 
 
 @pytest.fixture(autouse=True)
+def openrouter_environment(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "provider/generator-test")
+    monkeypatch.setenv("JUDGE_MODEL", "provider/judge-test")
+
+
+@pytest.fixture(autouse=True)
 def routine_store(tmp_path):
     """Every test gets its own empty database, never the real one."""
     store = RoutineStore(tmp_path / "history.sqlite3")

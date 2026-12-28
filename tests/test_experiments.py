@@ -201,3 +201,30 @@ def test_snapshot_uses_the_labels_of_its_dataset_block(tmp_path):
     assert experiments.baseline_for({**saved, "config": {"split": "dev-1b"}}) == (
         "baseline-dev-1b_C6"
     )
+
+
+def test_runs_without_a_provider_count_as_ollama(tmp_path):
+    base = snapshot(tmp_path, "base", {"GD-STD-01": OUT_OF_SCOPE})
+    moved = snapshot(tmp_path, "moved", {"GD-STD-01": OUT_OF_SCOPE}, provider="openrouter")
+    assert "| Proveedor | `ollama` | `openrouter` |" in experiments.compare(base, moved)
+    same = snapshot(tmp_path, "same", {"GD-STD-01": OUT_OF_SCOPE}, provider="ollama")
+    assert "| — | Ningún cambio | — |" in experiments.compare(base, same)
+
+
+def test_comparison_lists_operational_and_exploratory_measures(tmp_path):
+    base = snapshot(tmp_path, "base", {"GD-STD-03": plan("Chest", "Triceps")})
+    candidate = snapshot(tmp_path, "cand", {"GD-STD-03": plan("Chest", "Triceps")}, model="m2")
+    text = experiments.compare(base, candidate)
+    assert "| Operativa | Respuestas 429 del proveedor ↓ | 0/1 | 0/1 | |" in text
+    assert "| Exploratoria | Planes sin ningún fallo determinista ↑ |" in text
+    assert "| Operativa | Tipos de respuesta" in text
+
+
+def test_snapshots_without_operational_values_still_compare(tmp_path):
+    base = snapshot(tmp_path, "base", {"GD-STD-01": OUT_OF_SCOPE})
+    for case in base["cases"].values():
+        del case["operational"]
+    candidate = snapshot(tmp_path, "cand", {"GD-STD-01": OUT_OF_SCOPE}, model="m2")
+    assert "| Operativa | Coste del generador (USD) ↓ | — | — | |" in experiments.compare(
+        base, candidate
+    )

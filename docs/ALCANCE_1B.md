@@ -43,7 +43,7 @@ Por eso `expected_responses.json` no cambia. Ni su contenido ni su hash, que es 
 
 ## 3. El alcance es un parámetro de la configuración
 
-- `OllamaConfig.scope` guarda la versión del alcance. Por defecto es la fase 1, porque los
+- `OpenRouterConfig.scope` guarda la versión del alcance. Por defecto es la fase 1, porque los
   valores por defecto son el baseline A congelado.
 - El runner escribe `scope` en `run_config.json`. `evaluate`, los KPI y las instantáneas
   evalúan cada ejecución con su propio alcance. Las ejecuciones anteriores, que no lo
@@ -129,6 +129,11 @@ comparables con las del baseline A. Para la pregunta 2 se puede usar v2 en las d
 ejecuciones del bloque 1B, siempre que sea la misma versión en las dos.
 
 ## 7. Limitaciones
+
+- Las ejecuciones de E1 se generaron con Ollama y qwen2.5 7B, antes de la migración a
+  OpenRouter. Para seguir iterando (E2) hay que repetir en OpenRouter el baseline C4 y E1 con
+  llama (`--config E1 --model meta-llama/llama-3.1-8b-instruct`), en `dev` y `dev-1b`. Los
+  comandos del apartado 6 son los que se usaron con Ollama.
 
 - El bloque 1B tiene 20 casos, 10 por partición. Sirve para detectar fallos claros, no para
   medir diferencias pequeñas. `compare` avisa con muestras de menos de 30 casos.

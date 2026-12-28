@@ -229,3 +229,34 @@ JUDGE_KEYS = (
     "programming_quality",
     "safety_and_compatibility",
 )
+
+
+def test_operational_measures_keep_numerators_and_skip_missing_values(tmp_path):
+    run_dir = write_run(
+        tmp_path,
+        "run",
+        {"GD-STD-03": plan("Chest", "Triceps"), "GD-OOS-01": OUT_OF_SCOPE},
+    )
+    records = [json.loads(line) for line in (run_dir / "generations.jsonl").open()]
+    records[0]["metadata"]["usage"] = {"total_tokens": 1200, "cost": 0.0001}
+    records.append(
+        {
+            "case_id": "GD-OOS-02",
+            "session_input": INPUTS["GD-OOS-02"],
+            "raw_output": "",
+            "metadata": {"model": "m"},
+            "error": "OpenRouter request failed: Client error '429 Too Many Requests'",
+        }
+    )
+    (run_dir / "generations.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    summary = compare_runs([load_run(run_dir)], LABELS)["runs"][0]
+    measures = {item["id"]: item for item in summary["operational"]}
+    assert (measures["http_429"]["numerator"], measures["http_429"]["denominator"]) == (1, 3)
+    assert measures["transport_errors"]["numerator"] == 0
+    assert measures["tokens_median"]["value"] == 1200
+    assert measures["cost_total"]["value"] == 0.0001
+    # Nothing was judged, so the judge measures are unavailable rather than 0 %.
+    assert measures["judge_valid"]["value"] is None
+    assert measures["plans_without_failures"]["exploratory"] is True
+    assert summary["response_types"]["invalid"] == 1
+    assert summary["response_types"]["out_of_scope"] == 1

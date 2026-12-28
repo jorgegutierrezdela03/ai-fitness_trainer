@@ -51,26 +51,48 @@ Son las mismas que se siguieron para elegir el baseline:
 
 ## 3. Cómo usarlo
 
-Los comandos se lanzan desde la raíz del repositorio. Usa `caffeinate -i` en macOS para que
-el equipo no se suspenda durante la ejecución; ya pasó con C3 y C6, y la latencia dejó de ser
-comparable.
+Los comandos se lanzan desde la raíz del repositorio, con `OPENROUTER_API_KEY` y `JUDGE_MODEL`
+en el `.env`. Usa `caffeinate -i` en macOS para que el equipo no se suspenda durante la
+ejecución. Con OpenRouter, la latencia mide también la red y la carga del proveedor: no es
+comparable con la de las ejecuciones de Ollama.
+
+El runner también acepta `--experiment-name` y `--run-number` (o `EXPERIMENT_NAME` en el `.env`).
+Quedan en `run_config.json` y sirven para agrupar ejecuciones en el dashboard
+(`uv run streamlit run dashboard/app.py`). Con `--run-id` explícito, como en estos ejemplos, el
+nombre de la carpeta no cambia.
+
+**0. Una sola vez, tras la migración a OpenRouter: mide el baseline allí.** Las referencias del
+apartado 1 se generaron con Ollama, y OpenRouter no ofrece su modelo (qwen2.5 7B). El baseline
+en OpenRouter es C4: los ajustes del baseline A con llama 3.1 8B (`docs/BASELINE_SELECTION.md`,
+apartado 10).
+
+```bash
+caffeinate -i uv run python -m evaluation.runner generate --config C4 --split dev --run-id baseline-or-dev_C4
+uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/baseline-or-dev_C4
+uv run python -m evaluation.experiments snapshot data/evaluation/runs/baseline-or-dev_C4
+# Efecto del proveedor: solo cambia el proveedor (Ollama → OpenRouter)
+uv run python -m evaluation.experiments compare baseline-or-dev_C4 --baseline baseline-dev_C4
+```
+
+Después, una sola vez, lo mismo en test (`baseline-or-test_C4`). Luego cambia `BASELINE_RUNS`
+en `src/evaluation/experiments.py` para que apunte a esas dos ejecuciones: desde ese momento son
+la referencia. Los experimentos nuevos parten de C4.
 
 **1. Reserva un identificador** (`E1`, `E2`…) y escribe el experimento en la lista del
 apartado 4. Las ejecuciones se llaman `exp-E<n>_dev` y `exp-E<n>_test`.
 
 **2. Genera en desarrollo con la configuración del baseline y un solo cambio.** Para un
-modelo nuevo, parte de C6 y cambia solo el modelo:
+modelo nuevo, parte de C4, el baseline en OpenRouter, y cambia solo el modelo:
 
 ```bash
-ollama pull mistral:7b
 caffeinate -i uv run python -m evaluation.runner generate \
-  --config C6 --model mistral:7b --split dev --run-id exp-E1_dev
+  --config C4 --model mistralai/mistral-7b-instruct --split dev --run-id exp-E1_dev
 uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/exp-E1_dev
 ```
 
 `evaluate` añade el juez con su prompt v1, el mismo con el que se puntuó el baseline A. Si se corta, cualquiera de los dos comandos se reanuda con
 `--resume`. Para probar un prompt o unas reglas nuevas, añade la configuración a
-`src/baseline/configs.py` con C6 como padre, igual que las candidatas del baseline.
+`src/baseline/configs.py` con C4 como padre (el baseline en OpenRouter).
 
 **3. Guarda la instantánea** para que el resultado quede en git:
 
@@ -98,7 +120,7 @@ su comparación a la misma ficha:
 
 ```bash
 caffeinate -i uv run python -m evaluation.runner generate \
-  --config C6 --model mistral:7b --split test --run-id exp-E1_test
+  --config C4 --model mistralai/mistral-7b-instruct --split test --run-id exp-E1_test
 uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/exp-E1_test
 uv run python -m evaluation.experiments snapshot data/evaluation/runs/exp-E1_test
 uv run python -m evaluation.experiments compare exp-E1_test   # pega la salida en la ficha

@@ -1,4 +1,4 @@
-"""Local Ollama-based qualitative evaluation for validated training plans."""
+"""OpenRouter-based qualitative evaluation for validated training plans."""
 
 import json
 import os
@@ -12,7 +12,13 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from baseline.generator import OllamaUnavailableError, build_user_message
+from baseline.generator import (
+    OpenRouterUnavailableError,
+    _api_key,
+    build_user_message,
+    post_with_deadline,
+    usage_of,
+)
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
@@ -53,18 +59,20 @@ class JudgeEvaluation(StrictJudgeModel):
 
 @dataclass(frozen=True)
 class JudgeConfig:
-    base_url: str = "http://localhost:11434"
-    model: str = "gemma4"
+    base_url: str = "https://openrouter.ai/api/v1"
+    model: str = ""
     temperature: float = 0.0
     seed: int = 42
     timeout_seconds: float = 120.0
     prompt_version: str = "v1"
+    # Same cap as the generator (baseline.generator.OpenRouterConfig.max_tokens).
+    max_tokens: int = 4096
 
     @classmethod
     def from_env(cls) -> "JudgeConfig":
         defaults = cls()
         return cls(
-            base_url=os.getenv("OLLAMA_BASE_URL") or defaults.base_url,
+            # No default model: the judge must be chosen explicitly (JUDGE_MODEL).
             model=os.getenv("JUDGE_MODEL") or defaults.model,
             prompt_version=os.getenv("JUDGE_PROMPT_VERSION") or defaults.prompt_version,
         )
@@ -89,7 +97,6 @@ class JudgeSummary:
     safety_and_compatibility_mean: float | None
 
 
-# Ollama's answer when a model cannot use constrained decoding (e.g., gemma4 on 0.40).
 STRUCTURED_OUTPUT_UNAVAILABLE = "structured output is unavailable"
 # The whole answer is one ```json fenced block: the only wrapper accepted without the schema.
 FENCED_JSON = re.compile(r"\A\s*```(?:json)?\s*\n(.*)\n\s*```\s*\Z", re.DOTALL)
@@ -131,19 +138,29 @@ def build_judge_payload(
             {"role": "user", "content": user_content},
         ],
         "stream": False,
-        "options": {"temperature": config.temperature, "seed": config.seed},
+        "temperature": config.temperature,
+        "seed": config.seed,
+        "max_tokens": config.max_tokens,
     }
     if structured_output:
-        payload["format"] = JudgeEvaluation.model_json_schema()
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "judge_evaluation",
+                "strict": True,
+                "schema": JudgeEvaluation.model_json_schema(),
+            },
+        }
+        # Route only to providers that honour the schema, instead of one that ignores it.
+        payload["provider"] = {"require_parameters": True}
     return payload
 
 
 def _post(
-    http: httpx.Client, url: str, payload: dict[str, Any]
+    http: httpx.Client, url: str, payload: dict[str, Any], api_key: str, seconds: float
 ) -> tuple[httpx.Response | None, httpx.HTTPError | None]:
     try:
-        response = http.post(url, json=payload)
-        response.raise_for_status()
+        response = post_with_deadline(http, url, payload, api_key, seconds)
     except httpx.HTTPError as error:
         return None, error
     return response, None
@@ -152,7 +169,10 @@ def _post(
 def _unsupported_structured_output(error: httpx.HTTPError) -> bool:
     if not isinstance(error, httpx.HTTPStatusError):
         return False
-    return STRUCTURED_OUTPUT_UNAVAILABLE in error.response.text
+    body = error.response.text.lower()
+    return STRUCTURED_OUTPUT_UNAVAILABLE in body or (
+        "response_format" in body and "unsupported" in body
+    )
 
 
 def _validation_errors(error: ValidationError) -> list[dict[str, str]]:
@@ -173,19 +193,30 @@ def judge_plan(
 ) -> JudgeResult:
     config = config or JudgeConfig.from_env()
     http = client or httpx.Client(timeout=config.timeout_seconds)
-    url = f"{config.base_url}/api/chat"
+    api_key = _api_key()
+    url = f"{config.base_url}/chat/completions"
     structured_output = True
     started = time.perf_counter()
     try:
-        response, error = _post(http, url, build_judge_payload(session_input, plan, config))
+        response, error = _post(
+            http,
+            url,
+            build_judge_payload(session_input, plan, config),
+            api_key,
+            config.timeout_seconds,
+        )
         if error is not None and _unsupported_structured_output(error):
             # Same request with the schema in the prompt; the answer is still validated.
             structured_output = False
             response, error = _post(
-                http, url, build_judge_payload(session_input, plan, config, structured_output)
+                http,
+                url,
+                build_judge_payload(session_input, plan, config, structured_output),
+                api_key,
+                config.timeout_seconds,
             )
         if error is not None or response is None:
-            raise OllamaUnavailableError(f"Ollama judge request failed: {error}") from error
+            raise OpenRouterUnavailableError(f"OpenRouter judge request failed: {error}") from error
     finally:
         if client is None:
             http.close()
@@ -196,8 +227,12 @@ def judge_plan(
         "structured_output": structured_output,
         "prompt_version": config.prompt_version,
     }
+    body = response.json()
+    if (usage := usage_of(body)) is not None:
+        metadata["usage"] = usage
 
-    raw_output = response.json().get("message", {}).get("content", "")
+    choices = body.get("choices") or [{}]
+    raw_output = choices[0].get("message", {}).get("content") or ""
     try:
         judgment = JudgeEvaluation.model_validate_json(
             raw_output if structured_output else _unfence(raw_output)

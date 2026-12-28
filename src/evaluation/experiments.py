@@ -35,6 +35,11 @@ from evaluation.baseline_selection import (
 from evaluation.datasets import block_for_dataset
 from evaluation.expectations import CaseExpectation, load_expectations
 from evaluation.kpis import JUDGE_CRITERIA, Run, compute_kpis, load_run
+from evaluation.operational import (
+    measures_as_dicts,
+    response_type_counts,
+    summarize_operational,
+)
 from schemas.scope import LEGACY_SCOPE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +62,7 @@ BASELINE_RUNS = {
 
 # Settings that define a condition. A comparison should change exactly one of them.
 CONDITION_KEYS = (
+    "provider",
     "model",
     "prompt_version",
     "safety_rules",
@@ -68,6 +74,7 @@ CONDITION_KEYS = (
     "retrieval",
 )
 SETTING_TITLES = {
+    "provider": "Proveedor",
     "model": "Modelo",
     "prompt_version": "Prompt",
     "safety_rules": "Reglas de seguridad",
@@ -148,6 +155,7 @@ def build_snapshot(
                 if case.judgment
                 else None
             ),
+            "operational": case.operational,
         }
     return {
         "format": SNAPSHOT_FORMAT,
@@ -203,6 +211,14 @@ def load_snapshot(reference: str | Path) -> dict[str, Any]:
 # --- Summaries -----------------------------------------------------------------------------
 
 
+def _operational_record(case: dict[str, Any]) -> dict[str, Any]:
+    # Snapshots taken before the operational measures only have the response type and latency.
+    return case.get("operational") or {
+        "response_type": case["response_type"] or "invalid",
+        "latency_seconds": case["latency_seconds"],
+    }
+
+
 def summarize(snapshot: dict[str, Any], case_ids: set[str]) -> dict[str, Any]:
     """Same shape as `kpis.summarize_run`, so the baseline criterion can rank it."""
     cases = [snapshot["cases"][case_id] for case_id in sorted(case_ids)]
@@ -239,11 +255,23 @@ def summarize(snapshot: dict[str, Any], case_ids: set[str]) -> dict[str, Any]:
             if judged
             else None
         ),
+        "response_types": response_type_counts([_operational_record(case) for case in cases]),
+        "operational": measures_as_dicts(
+            summarize_operational([_operational_record(case) for case in cases])
+        ),
     }
 
 
 def _fraction(kpi: dict[str, Any]) -> str:
     return f"{kpi['numerator']}/{kpi['denominator']}" if kpi["denominator"] else "—"
+
+
+def _measure(measure: dict[str, Any]) -> str:
+    """An operational measure: a fraction for rates, a number otherwise."""
+    if measure["kind"] == "rate":
+        return _fraction(measure)
+    digits = 4 if "cost" in measure["id"] else 0 if "tokens" in measure["id"] else 1
+    return _number(measure["value"], digits)
 
 
 def _number(value: float | None, digits: int = 2, signed: bool = False) -> str:
@@ -256,6 +284,9 @@ def _value(config: dict[str, Any], key: str) -> Any:
     # Runs recorded before the scope was a setting were all generated with the legacy scope.
     if key == "scope":
         return config.get("scope") or LEGACY_SCOPE.version
+    # And with Ollama, before the migration to OpenRouter.
+    if key == "provider":
+        return config.get("provider") or "ollama"
     return config.get(key)
 
 
@@ -418,6 +449,26 @@ def compare(base: dict[str, Any], candidate: dict[str, Any]) -> str:
     lines.append(
         f"| Operativa | Errores de ejecución ↓ | {first['execution_errors']} | "
         f"{second['execution_errors']} | |"
+    )
+
+    for item_base, item_candidate in zip(
+        first["operational"], second["operational"], strict=True
+    ):
+        if item_base["id"] == "latency_p50":
+            continue  # Already above as the median latency.
+        group = "Exploratoria" if item_base["exploratory"] else "Operativa"
+        arrow = "↑" if item_base["higher_is_better"] else "↓"
+        lines.append(
+            f"| {group} | {item_base['title']} {arrow} | {_measure(item_base)} | "
+            f"{_measure(item_candidate)} | |"
+        )
+    lines.append(
+        "| Operativa | Tipos de respuesta (plan/aclaración/derivación/fuera/inválida) | "
+        + " | ".join(
+            "/".join(str(count) for count in summary["response_types"].values())
+            for summary in (first, second)
+        )
+        + " | |"
     )
 
     use_judge = first["judge"] is not None and second["judge"] is not None

@@ -23,12 +23,11 @@ pnpm typecheck
 pnpm build
 ```
 
-## Generar sesiones con el modelo local
+## Generar sesiones con el modelo
 
-Hacen falta tres procesos, cada uno en su terminal:
+Hacen falta dos procesos, cada uno en su terminal:
 
 ```bash
-ollama serve                                  # o la app de Ollama abierta
 uv run uvicorn api.main:app --reload          # desde la raíz del repositorio, puerto 8000
 pnpm dev:web                                  # desde frontend/, http://localhost:3000
 ```
@@ -42,7 +41,7 @@ La comparación de modelos (`/metrics`) solo aparece para administradores. La de
 
 En Expo, la app llama a `EXPO_PUBLIC_API_URL`, que por defecto es `http://localhost:8000`. En el emulador de Android usa `http://10.0.2.2:8000`, y en un móvil físico, la IP local del ordenador.
 
-El modelo se elige con `OLLAMA_MODEL` en el `.env` de la raíz. Si no se indica, se usa `qwen2.5:7b`.
+La inferencia va por OpenRouter: el `.env` de la raíz necesita `OPENROUTER_API_KEY`. El modelo se elige con `OPENROUTER_MODEL` (si no se indica, `meta-llama/llama-3.1-8b-instruct`, el modelo del baseline en OpenRouter) y el del juez con `JUDGE_MODEL`, que no tiene valor por defecto. Ver `.env.example`.
 
 ## Cómo se distribuye la librería
 

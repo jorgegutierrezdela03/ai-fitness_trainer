@@ -314,4 +314,4 @@ def test_strict_schema_requests_only_providers_that_support_it(sample):
 
 def test_answers_are_capped_so_a_looping_model_cannot_run_for_minutes(sample):
     payload = build_payload(SessionGenerationInput.model_validate(sample), OpenRouterConfig())
-    assert payload["max_tokens"] == 4096
+    assert payload["max_tokens"] == 3072

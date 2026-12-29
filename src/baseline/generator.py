@@ -61,10 +61,11 @@ class OpenRouterConfig:
     # Context window used with Ollama. Recorded with each run but not sent: OpenRouter selects
     # the context per model, so C0 and C1 are the same condition there.
     num_ctx: int | None = 8192
-    # Cap on the answer's tokens; a plan takes about 1,200. With a strict schema a model can
-    # loop on whitespace until its context is full, which takes minutes and is billed; capped,
-    # it ends as truncated JSON and counts as an invalid output.
-    max_tokens: int | None = 4096
+    # Cap on the answer's tokens. With a strict schema a model can loop on whitespace until its
+    # context is full, which takes minutes and is billed; capped, it ends as truncated JSON and
+    # counts as an invalid output. The longest valid plan in the runs so far is about 2,600
+    # tokens (7,647 characters at about 2.9 characters per token), so 3072 cuts none of them.
+    max_tokens: int | None = 3072
     prompt_version: PromptVersion = "v3"
     # Version of the deterministic safety screen run before the model; None disables it.
     safety_rules: RulesVersion | None = "v2"

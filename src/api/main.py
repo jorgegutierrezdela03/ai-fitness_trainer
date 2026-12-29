@@ -2,11 +2,11 @@
 
 import calendar
 import os
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
 
-import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,8 +14,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from auth.store import AuthError, User, UserStore
-from baseline.generator import OllamaConfig, OllamaUnavailableError, generate_session
-from evaluation.expectations import DEFAULT_EXPECTATIONS, load_expectations
+from baseline.generator import OpenRouterConfig, OpenRouterUnavailableError, generate_session
+from evaluation.datasets import all_expectations
+from evaluation.experiments import BASELINE_RUNS
 from evaluation.judge import JudgeConfig, JudgeEvaluation, judge_plan
 from evaluation.kpis import compare_runs, list_run_ids, load_run
 from evaluation.metrics import OutputEvaluation, evaluate_output
@@ -35,7 +36,6 @@ load_dotenv()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RUNS_DIR = PROJECT_ROOT / "data" / "evaluation" / "runs"
-EXPECTATIONS_PATH = PROJECT_ROOT / DEFAULT_EXPECTATIONS
 MAX_COMPARED_RUNS = 4
 
 app = FastAPI(title="FitEvidence AI", version="0.1.0")
@@ -121,27 +121,29 @@ class JudgeResponse(BaseModel):
     metadata: dict[str, Any]
 
 
-def _installed(model: str, names: set[str]) -> bool:
-    # Ollama lists a model pulled without a tag as "<name>:latest".
-    return model in names or f"{model}:latest" in names
+def app_generation_config() -> OpenRouterConfig:
+    """Baseline settings with the scope the application offers (ACTIVE_SCOPE)."""
+    return replace(OpenRouterConfig.from_env(), scope=ACTIVE_SCOPE.version)
+
+
+def app_judge_config() -> JudgeConfig:
+    """The app offers Phase 1B, so its judge uses the prompt written for it (v2)."""
+    config = JudgeConfig.from_env()
+    return replace(config, prompt_version=os.getenv("JUDGE_PROMPT_VERSION") or "v2")
 
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    config = OllamaConfig.from_env()
-    judge = JudgeConfig.from_env()
-    try:
-        tags = httpx.get(f"{config.base_url}/api/tags", timeout=3).json()
-    except httpx.HTTPError:
-        tags = None
-    names = {item.get("name") for item in (tags or {}).get("models", [])}
+    configured = bool(os.getenv("OPENROUTER_API_KEY"))
+    config = app_generation_config()
+    judge = app_judge_config()
     return {
         "api": "ok",
-        "ollama": "ok" if tags is not None else "unreachable",
+        "openrouter": "configured" if configured else "missing_api_key",
         "model": config.model,
-        "model_available": _installed(config.model, names),
+        "model_available": configured and bool(config.model),
         "judge_model": judge.model,
-        "judge_model_available": _installed(judge.model, names),
+        "judge_model_available": configured and bool(judge.model),
     }
 
 
@@ -246,18 +248,39 @@ def me(user: CurrentUser) -> UserOut:
 
 @app.post("/api/sessions", response_model=SessionResponse)
 def create_session(
-    payload: SessionGenerationInput, store: Store, user: CurrentUser
+    payload: SessionGenerationInput,
+    store: Store,
+    user: CurrentUser,
+    day: date | None = None,
+    replaces: str | None = None,
 ) -> SessionResponse:
+    """Generates a session and saves valid plans.
+
+    `day` plans the routine for today or a later day. `replaces` swaps the plan of an existing
+    routine instead of adding one, and only when the new answer is a valid plan.
+    """
+    # Checked before calling the model, which can take a minute.
+    if replaces is not None and store.get(user.id, replaces) is None:
+        raise HTTPException(status_code=404, detail="Rutina no encontrada.")
+    if day is not None and day < date.today():
+        raise HTTPException(
+            status_code=400, detail="No se pueden planificar rutinas en días pasados."
+        )
     try:
-        result = generate_session(payload)
-    except OllamaUnavailableError as error:
+        result = generate_session(payload, app_generation_config())
+    except OpenRouterUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
-    evaluation = evaluate_output(result.raw_output, session_input=payload)
+    evaluation = evaluate_output(result.raw_output, session_input=payload, scope=ACTIVE_SCOPE)
     coherence = evaluation.time_coherence
     routine_id = None
     if isinstance(result.response, PlanResponse):
-        routine_id = store.add(user.id, payload, result.response.plan, result.model).id
+        plan = result.response.plan
+        if replaces is not None:
+            replaced = store.replace(user.id, replaces, payload, plan, result.model)
+            routine_id = replaced.id if replaced else None
+        else:
+            routine_id = store.add(user.id, payload, plan, result.model, day=day).id
     return SessionResponse(
         is_valid=result.is_valid,
         response=result.response,
@@ -284,6 +307,9 @@ def evaluation_runs(_: AdminUser) -> list[dict[str, Any]]:
             "model": run.model,
             "created_at": run.created_at,
             "total_cases": len(run.cases),
+            "split": run.split,
+            # Frozen baseline A, the reference every new configuration is compared with.
+            "baseline": run.run_id in BASELINE_RUNS.values(),
         }
         for run in runs
     ]
@@ -299,7 +325,7 @@ def evaluation_compare(
     available = list_run_ids(RUNS_DIR)
     if unknown := [run_id for run_id in run_ids if run_id not in available]:
         raise HTTPException(status_code=404, detail=f"Unknown run: {', '.join(unknown)}")
-    expectations = load_expectations(EXPECTATIONS_PATH).by_case_id()
+    expectations = all_expectations(PROJECT_ROOT)
     return compare_runs([load_run(RUNS_DIR / run_id) for run_id in run_ids], expectations)
 
 
@@ -307,8 +333,8 @@ def evaluation_compare(
 def judge_session(payload: JudgeRequest, _: AdminUser) -> JudgeResponse:
     """Scores a validated plan with a second local model. Report only: the plan is not changed."""
     try:
-        result = judge_plan(payload.session_input, payload.plan)
-    except OllamaUnavailableError as error:
+        result = judge_plan(payload.session_input, payload.plan, app_judge_config())
+    except OpenRouterUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     return JudgeResponse(
         is_valid=result.is_valid,
@@ -332,6 +358,7 @@ class RoutineSummary(BaseModel):
 class RoutineDetail(RoutineSummary):
     model: str
     session_request: str
+    session_input: SessionGenerationInput
     plan: TrainingPlanLLM
 
 
@@ -356,6 +383,7 @@ def _detail(routine: Any) -> RoutineDetail:
         **_summary_fields(routine),
         model=routine.model,
         session_request=routine.session_input.session_request,
+        session_input=routine.session_input,
         plan=routine.plan,
     )
 

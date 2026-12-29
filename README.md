@@ -8,6 +8,10 @@ Este repositorio contiene el código, la documentación experimental y la planif
 
 Construir una línea base reproducible que reciba un perfil de usuario y una petición en lenguaje natural y genere una sesión de entrenamiento estructurada. Antes de añadir RAG, se definirá cómo medir la calidad de la salida y se ejecutará el mismo conjunto de casos con una configuración de modelo y prompt congelada.
 
+La configuración congelada del baseline A (`qwen2.5:7b`, prompt v3, reglas de seguridad v2, contexto 8192) y cómo se eligió están en [`docs/BASELINE_SELECTION.md`](docs/BASELINE_SELECTION.md).
+
+Cada modelo o configuración nueva se compara con ese baseline y se documenta en [`docs/EXPERIMENTOS.md`](docs/EXPERIMENTOS.md), que explica el procedimiento y los comandos (`python -m evaluation.experiments`). La app ofrece el alcance 1B, que añade objetivos y cardio como complemento sin invalidar esa evaluación: ver [`docs/ALCANCE_1B.md`](docs/ALCANCE_1B.md).
+
 > El baseline no recibe papers, fragmentos científicos recuperados, búsquedas web ni una base de conocimiento externa. El conocimiento paramétrico del propio modelo no puede eliminarse; por eso lo denominamos **LLM sin recuperación científica**.
 
 ## Alcance inicial
@@ -17,7 +21,7 @@ Construir una línea base reproducible que reciba un perfil de usuario y una pet
 - Entorno de gimnasio convencional.
 - Entrada: perfil estructurado + petición en español.
 - Salida: una respuesta JSON de tipo `plan`, `clarification`, `safety_referral` u `out_of_scope`.
-- Modelos de pesos abiertos ejecutados localmente como primera opción.
+- Modelos de pesos abiertos servidos mediante OpenRouter.
 - Sin nutrición, Computer Vision, voz, RL ni aplicación final en esta fase.
 
 ### Ampliar el alcance
@@ -82,7 +86,7 @@ guardan con scrypt y las sesiones caducan a los 30 días.
 
 ## Modelo local
 
-El modelo concreto **no queda fijado todavía**. La tarea P1-05 seleccionará uno o más candidatos después de revisar RAM/VRAM, velocidad, capacidad en español, salida estructurada y licencia del repositorio/model card. Se registrarán el identificador y la revisión exactos. Ollama es el runtime candidato inicial, no un requisito irreversible.
+El modelo concreto **no queda fijado todavía**. La tarea P1-05 seleccionará uno o más candidatos después de revisar RAM/VRAM, velocidad, capacidad en español, salida estructurada y licencia del repositorio/model card. Se registrarán el identificador y la revisión exactos. La inferencia se realiza mediante OpenRouter.
 
 ## Principio experimental
 

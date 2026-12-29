@@ -127,6 +127,16 @@ Los umbrales se fijan y documentan **antes de ejecutar el baseline**, con su fue
 | Latency | Tiempo de generación por caso bajo hardware y configuración registrados. | Implementada (`kpis.py`) |
 | Estabilidad | Variación de tipo de respuesta y métricas al repetir cada caso varias veces. | Requiere generador |
 | Fidelidad a la evidencia | Recomendaciones respaldadas por el fragmento citado. Solo aplica a la Fase 2. | Fase 2 |
+| Latencia p95 | Percentil 95 del tiempo de generación por caso. | Implementada (`operational.py`) |
+| Tokens y coste | Mediana de tokens por caso y coste total en USD del generador y del juez, según el `usage` que devuelve OpenRouter. Los runs anteriores a la migración no lo registran. | Implementada (`operational.py`) |
+| Errores del proveedor | Respuestas 429 / casos que llaman al modelo, y otros errores de ejecución / casos que llaman al modelo. Los casos que responde el filtro de seguridad no cuentan. | Implementada (`operational.py`) |
+| Juicios válidos | Juicios que cumplen el esquema / planes enviados al juez. Se informan también la latencia y los tokens del juez. | Implementada (`operational.py`) |
+
+**Medidas exploratorias (pendientes de revisión).** Vienen del dashboard de seguimiento y se muestran junto a los KPI para poder comparar todas las ejecuciones, pero no intervienen en el criterio de selección del baseline:
+
+| Medida | Definición operativa | Estado |
+|---|---|---|
+| Planes sin fallos deterministas | Planes válidos que pasan todas las comprobaciones deterministas (alcance, tiempo, orden, volumen, unicidad, tiempo disponible, nivel y lesiones) / planes válidos. Mezcla niveles, así que no sustituye a los KPI por nivel. | Exploratoria |
 
 ### Reglas de cálculo
 

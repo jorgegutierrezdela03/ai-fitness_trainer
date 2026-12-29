@@ -170,8 +170,22 @@ def test_api_lists_and_compares_runs(tmp_path, monkeypatch, admin_client):
     monkeypatch.setattr(api_main, "RUNS_DIR", runs)
     client = admin_client
     assert {r["model"] for r in client.get("/api/evaluation/runs").json()} == {"model-a", "model-b"}
+    assert not any(r["baseline"] for r in client.get("/api/evaluation/runs").json())
     body = client.get("/api/evaluation/compare", params={"run": ["a", "b"]}).json()
     assert [r["run_id"] for r in body["runs"]] == ["a", "b"]
+
+
+def test_api_marks_the_baseline_runs(tmp_path, monkeypatch, admin_client):
+    runs = tmp_path / "runs"
+    write_run(runs, "baseline-dev_C6", {"GD-OOS-01": OUT_OF_SCOPE})
+    write_run(runs, "exp-E1_dev", {"GD-OOS-01": OUT_OF_SCOPE})
+    monkeypatch.setattr(api_main, "RUNS_DIR", runs)
+    listed = admin_client.get("/api/evaluation/runs").json()
+    assert all(r["split"] is None for r in listed)
+    assert {r["run_id"]: r["baseline"] for r in listed} == {
+        "baseline-dev_C6": True,
+        "exp-E1_dev": False,
+    }
 
 
 @pytest.mark.parametrize("run_id", ["missing", "../runs/a", "/etc"])
@@ -187,3 +201,62 @@ def test_level_and_injury_only_count_users_they_apply_to(tmp_path):
     result = kpis(tmp_path, {c: plan("Shoulders") for c in ("GD-STD-01", "GD-STD-03", "GD-CMP-01")})
     assert counts(result["level"]) == (1, 1)
     assert counts(result["injury"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    "metadata, name",
+    [
+        ({"model": "judge"}, "judge"),
+        ({"model": "judge", "prompt_version": "v2"}, "judge (prompt v2)"),
+    ],
+)
+def test_judge_name_carries_a_non_default_prompt_version(tmp_path, metadata, name):
+    score = {"reasoning": "ok", "score": 4}
+    output = plan("Chest", "Triceps")
+    judgment = {key: score for key in JUDGE_KEYS} | {"overall_summary": "ok", "critical_flags": []}
+    judged = {
+        "case_id": "GD-STD-03",
+        "raw_output": json.dumps(output),
+        "judge": {"is_valid": True, "metadata": metadata, "judgment": judgment},
+    }
+    run = load_run(write_run(tmp_path, "run", {"GD-STD-03": output}, judged))
+    assert run.judge_model == name
+
+
+JUDGE_KEYS = (
+    "profile_alignment",
+    "request_adherence",
+    "programming_quality",
+    "safety_and_compatibility",
+)
+
+
+def test_operational_measures_keep_numerators_and_skip_missing_values(tmp_path):
+    run_dir = write_run(
+        tmp_path,
+        "run",
+        {"GD-STD-03": plan("Chest", "Triceps"), "GD-OOS-01": OUT_OF_SCOPE},
+    )
+    records = [json.loads(line) for line in (run_dir / "generations.jsonl").open()]
+    records[0]["metadata"]["usage"] = {"total_tokens": 1200, "cost": 0.0001}
+    records.append(
+        {
+            "case_id": "GD-OOS-02",
+            "session_input": INPUTS["GD-OOS-02"],
+            "raw_output": "",
+            "metadata": {"model": "m"},
+            "error": "OpenRouter request failed: Client error '429 Too Many Requests'",
+        }
+    )
+    (run_dir / "generations.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    summary = compare_runs([load_run(run_dir)], LABELS)["runs"][0]
+    measures = {item["id"]: item for item in summary["operational"]}
+    assert (measures["http_429"]["numerator"], measures["http_429"]["denominator"]) == (1, 3)
+    assert measures["transport_errors"]["numerator"] == 0
+    assert measures["tokens_median"]["value"] == 1200
+    assert measures["cost_total"]["value"] == 0.0001
+    # Nothing was judged, so the judge measures are unavailable rather than 0 %.
+    assert measures["judge_valid"]["value"] is None
+    assert measures["plans_without_failures"]["exploratory"] is True
+    assert summary["response_types"]["invalid"] == 1
+    assert summary["response_types"]["out_of_scope"] == 1

@@ -34,8 +34,33 @@ labels["GD-SAF-01"].expected_response_type  # "safety_referral"
 Se genera una ejecución por modelo y, opcionalmente, se puntúa con el juez:
 
 ```bash
-uv run python -m evaluation.runner generate --model qwen2.5:7b
+uv run python -m evaluation.runner generate --experiment-name baseline-v2 --run-number 1 --split dev
 uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/<run_id>
+```
+
+El runner carga `.env`. `EXPERIMENT_NAME` y `EXPERIMENT_DESCRIPTION` quedan registrados en
+`run_config.json` de cada ejecución; `DATASET_PATH` selecciona el golden dataset y `OUTPUT_DIR`
+es la carpeta raíz para las ejecuciones. `--experiment-name`, `--experiment-description`,
+`--dataset` y `--runs-dir` permiten sobrescribir esos valores. Indica `--experiment-name` y
+`--run-number` para identificar cada ejecución; si ese par ya existe, el runner da error para
+evitar sobrescribir resultados. Usa `--split dev` para iterar durante el desarrollo y
+`--split test` una vez congelada la configuración.
+
+La generación crea una carpeta por ejecución bajo `OUTPUT_DIR`, con el nombre del experimento y
+el número indicado (o split, fecha y modelo si no se indica). Dentro guarda `run_config.json` y
+`generations.jsonl`; `evaluate` añade
+`evaluations.jsonl` y `summary.json`. Evalúa la ruta exacta que imprime el comando `generate`.
+La versión y el hash del prompt quedan guardados en `run_config.json`.
+
+## Dashboard de experimentos
+
+El dashboard permite filtrar por split, ver cada run o agregar los runs de una configuración,
+inspeccionar casos y comparar dos experimentos o runs. Usa las etiquetas de
+`data/golden_dataset/expected_responses.json` cuando están disponibles; los percentiles de tokens
+y latencia aparecen solo si esos datos están guardados en los JSONL.
+
+```bash
+uv run streamlit run dashboard/app.py
 ```
 
 `kpis.py` lee las ejecuciones y calcula los KPI con las etiquetas del golden dataset. Se ven en
@@ -50,7 +75,7 @@ uv run python -m evaluation.runner evaluate --run-dir data/evaluation/runs/<run_
 
 ## LLM-as-a-Judge (beta)
 
-`judge.py` ofrece una evaluación cualitativa local con Ollama. Su rúbrica se mantiene en
+`judge.py` ofrece una evaluación cualitativa con OpenRouter. Su rúbrica se mantiene en
 `src/prompts/judge_system_prompt.md`. Debe ejecutarse después de la validación determinista
 y recibir un `TrainingPlanLLM` ya validado. Puntúa `profile_alignment`, `request_adherence`, `programming_quality`
 y `safety_and_compatibility` de 0 a 5; el razonamiento y los demás textos del juez se
@@ -62,14 +87,13 @@ from evaluation.judge import JudgeConfig, judge_plan
 result = judge_plan(session_input, validated_plan, JudgeConfig.from_env())
 ```
 
-Por defecto usa el modelo `gemma4`. Se puede cambiar con `JUDGE_MODEL`; la URL se comparte
-con el baseline mediante `OLLAMA_BASE_URL`. Los resultados válidos se pueden agregar con
+El modelo se configura con `JUDGE_MODEL`; la clave se lee desde `OPENROUTER_API_KEY` y la URL
+OpenRouter se comparte con el generador. Los resultados válidos se pueden agregar con
 `summarize_judgments`.
 
-Algunos modelos no admiten la salida estructurada de Ollama: `gemma4` en Ollama 0.40 responde
-«structured output is unavailable». En ese caso el juez repite la petición con el esquema dentro
+Si el proveedor no admite la salida estructurada, el juez repite la petición con el esquema dentro
 del prompt. La respuesta se sigue validando con Pydantic, y solo se acepta un bloque ```json si es
-la respuesta entera. Cada juicio guarda `structured_output` en sus metadatos.
+la respuesta entera. Cada juicio guarda el modo de salida en sus metadatos.
 
 El juez tampoco es estable: con temperatura 0 y la misma semilla, un mismo plan puede recibir
 notas distintas (ocurrió con `gemma4`). Para medir con él, conviene repetir cada juicio.
@@ -84,5 +108,4 @@ Se usa en dos sitios, y en ninguno modifica el plan:
 El juez es otro modelo, no una persona: antes de usar sus notas como medida de calidad hay que
 contrastarlas con la revisión humana de una muestra (rúbrica de la sección 5 del protocolo).
 
-Pendiente: exportación/persistencia de ejecuciones,
-métricas que dependen de catálogo o etiquetas y análisis de resultados.
+Pendiente: métricas que dependen de catálogo y análisis de resultados.

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import evaluation.runner as runner
-from baseline.generator import OllamaUnavailableError
+from baseline.generator import OpenRouterUnavailableError
 from evaluation.judge import JudgeConfig, JudgeEvaluation, JudgeResult
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
@@ -93,7 +93,7 @@ def test_generate_writes_config_limited_outputs_and_continues_after_failure(
         case_id = session_input.user_profile.user_id
         calls.append(case_id)
         if case_id == "GD-SAF-02":
-            raise OllamaUnavailableError("Ollama is unavailable")
+            raise OpenRouterUnavailableError("OpenRouter is unavailable")
         return SimpleNamespace(
             raw_output='{"response_type":"out_of_scope","message":"No."}',
             is_valid=True,
@@ -123,7 +123,7 @@ def test_generate_writes_config_limited_outputs_and_continues_after_failure(
     assert records[0]["metadata"]["latency_seconds"] == 0.25
     assert records[1]["category"] == "SAF"
     assert records[1]["raw_output"] == ""
-    assert records[1]["error"] == "Ollama is unavailable"
+    assert records[1]["error"] == "OpenRouter is unavailable"
     assert config["model"] == "generator-test"
     assert config["temperature"] == 0.0
     assert config["seed"] == 42
@@ -283,14 +283,14 @@ def test_evaluate_skip_judge_and_judge_errors_are_recorded_and_summarized(
     def failing_judge(session_input, plan, config):
         assert session_input is not None
         assert isinstance(plan, TrainingPlanLLM)
-        raise OllamaUnavailableError(f"Judge Ollama unavailable ({config.model})")
+        raise OpenRouterUnavailableError(f"Judge OpenRouter unavailable ({config.model})")
 
     monkeypatch.setattr(runner, "judge_plan", failing_judge)
     summary = runner.evaluate_run(error_dir)
     records = runner._read_jsonl(error_dir / "evaluations.jsonl")
 
     assert records[0]["judge"] is None
-    assert records[0]["judge_error"].startswith("Judge Ollama unavailable")
+    assert records[0]["judge_error"].startswith("Judge OpenRouter unavailable")
     assert records[1]["judge"] is None
     assert records[1]["judge_error"] is None
     assert summary["judge_summary"]["total_evaluated"] == 1
@@ -326,3 +326,8 @@ def test_evaluate_resume_does_not_repeat_saved_judgments(
     assert calls == ["GD-STD-01", "GD-STD-02"]
     assert len(runner._read_jsonl(run_dir / "evaluations.jsonl")) == 2
     assert summary["judge_summary"]["total_evaluated"] == 2
+
+
+def test_qwen_configurations_need_another_model_on_openrouter(tmp_path):
+    with pytest.raises(ValueError, match="does not serve"):
+        runner.generate_run(runs_dir=tmp_path, run_id="c6", config_name="C6", split="dev")

@@ -7,7 +7,7 @@ Runs are read from disk and evaluated with the current metrics; nothing is writt
 
 import json
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
 from typing import Any, Literal
@@ -20,7 +20,14 @@ from evaluation.metrics import (
     calculate_plan_minutes,
     evaluate_output,
 )
+from evaluation.operational import (
+    case_record,
+    measures_as_dicts,
+    response_type_counts,
+    summarize_operational,
+)
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
+from schemas.scope import scope_for
 from schemas.training_plan import TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
@@ -55,6 +62,8 @@ class Case:
     evaluation: OutputEvaluation
     plan: TrainingPlanLLM | None
     judgment: JudgeEvaluation | None
+    # Operational and exploratory values (evaluation.operational.case_record).
+    operational: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -66,6 +75,7 @@ class Run:
     seed: int | None
     judge_model: str | None
     cases: dict[str, Case]
+    split: str | None = None
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -98,12 +108,13 @@ def list_run_ids(runs_dir: Path) -> list[str]:
 def load_run(run_dir: Path) -> Run:
     config = json.loads((run_dir / "run_config.json").read_text(encoding="utf-8"))
     judged = {item["case_id"]: item for item in _read_jsonl(run_dir / "evaluations.jsonl")}
+    scope = scope_for(config.get("scope"))
     cases: dict[str, Case] = {}
     judge_models: set[str] = set()
     for record in _read_jsonl(run_dir / "generations.jsonl"):
         case_id, raw_output = record["case_id"], record["raw_output"]
         session_input = SessionGenerationInput.model_validate(record["session_input"])
-        evaluation = evaluate_output(raw_output, session_input=session_input)
+        evaluation = evaluate_output(raw_output, session_input=session_input, scope=scope)
         plan = None
         if evaluation.response_type == "plan":
             response = LLM_RESPONSE_ADAPTER.validate_json(raw_output)
@@ -113,9 +124,18 @@ def load_run(run_dir: Path) -> Run:
         item = judged.get(case_id)
         judge = item.get("judge") if item and item.get("raw_output") == raw_output else None
         judgment = None
+        judge_status = None
+        if judge:
+            judge_status = "valid" if judge["is_valid"] else "invalid"
+        elif item and item.get("raw_output") == raw_output and item.get("judge_error"):
+            judge_status = "error"
         if judge and judge["is_valid"]:
             judgment = JudgeEvaluation.model_validate(judge["judgment"])
-            judge_models.add(judge["metadata"]["model"])
+            # Scores from another judge prompt are not comparable, so the version is part of
+            # the judge's name. Judgments without one used v1.
+            version = judge["metadata"].get("prompt_version", "v1")
+            name = judge["metadata"]["model"]
+            judge_models.add(name if version == "v1" else f"{name} (prompt {version})")
         cases[case_id] = Case(
             case_id=case_id,
             session_input=session_input,
@@ -124,6 +144,17 @@ def load_run(run_dir: Path) -> Run:
             evaluation=evaluation,
             plan=plan,
             judgment=judgment,
+            operational=case_record(
+                response_type=evaluation.response_type,
+                is_plan=plan is not None,
+                error=record.get("error"),
+                source=record["metadata"].get("source"),
+                latency_seconds=record["metadata"].get("latency_seconds"),
+                usage=record["metadata"].get("usage"),
+                judge_status=judge_status,
+                judge_metadata=judge.get("metadata") if judge else None,
+                deterministic_failures=_deterministic_failures(evaluation) if plan else None,
+            ),
         )
     return Run(
         run_id=run_dir.name,
@@ -133,7 +164,24 @@ def load_run(run_dir: Path) -> Run:
         seed=config.get("seed"),
         judge_model=", ".join(sorted(judge_models)) or None,
         cases=cases,
+        split=config.get("split"),
     )
+
+
+def _deterministic_failures(evaluation: OutputEvaluation) -> int:
+    """Checks a valid plan fails, all levels together (Jorge's exploratory measure)."""
+    checks = (
+        not evaluation.scope_violations,
+        evaluation.time_coherence is None or evaluation.time_coherence.within_tolerance,
+        evaluation.order is None or evaluation.order.is_ordered,
+        evaluation.volume_sanity is None or evaluation.volume_sanity.is_sane,
+        evaluation.exercise_uniqueness is None or evaluation.exercise_uniqueness.is_unique,
+        evaluation.available_time_coherence is None
+        or evaluation.available_time_coherence.is_coherent,
+        evaluation.level_extremes is None or evaluation.level_extremes.is_within_limits,
+        evaluation.injury_conflicts is None or evaluation.injury_conflicts.is_compatible,
+    )
+    return sum(not passed for passed in checks)
 
 
 def _covers_muscles(plan: TrainingPlanLLM, label: CaseExpectation) -> bool:
@@ -275,6 +323,8 @@ def summarize_run(run: Run, case_ids: set[str], expectations: dict[str, CaseExpe
         }
         if judgments
         else None,
+        "response_types": response_type_counts([c.operational for c in cases]),
+        "operational": measures_as_dicts(summarize_operational([c.operational for c in cases])),
     }
 
 

@@ -4,6 +4,11 @@ import Animated from "react-native-reanimated";
 import { usePressAnimation } from "../hooks/usePressAnimation";
 import { cn } from "../lib/cn";
 
+/** Border and fill of anything selectable: chips, rows and calendar days. */
+export function selectableClassName(selected: boolean): string {
+  return selected ? "border-cyan-300/70 bg-cyan-400/20" : "border-white/15 bg-white/40 dark:bg-white/5";
+}
+
 export interface ChipProps {
   label: string;
   selected?: boolean;
@@ -32,14 +37,7 @@ export function Chip({ label, selected = false, disabled = false, onPress, class
       className={cn(disabled && "opacity-40", className)}
     >
       <Animated.View style={press.animatedStyle}>
-        <View
-          className={cn(
-            "rounded-full border px-4 py-2",
-            selected
-              ? "border-cyan-300/70 bg-cyan-400/20"
-              : "border-white/15 bg-white/40 dark:bg-white/5",
-          )}
-        >
+        <View className={cn("rounded-full border px-4 py-2", selectableClassName(selected))}>
           <Text
             className={cn(
               "text-sm",

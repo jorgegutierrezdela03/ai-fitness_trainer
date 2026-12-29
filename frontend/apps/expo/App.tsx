@@ -12,19 +12,27 @@ colorScheme.set("dark");
 // Physical device: your computer's LAN address, e.g. http://192.168.1.20:8000.
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
 
+type Route =
+  | { name: "calendar" }
+  | { name: "metrics" }
+  | { name: "generate"; day?: string; routineId?: string };
+
 export default function App() {
-  const [screen, setScreen] = useState<"trainer" | "metrics" | "calendar">("trainer");
+  // The calendar is the home screen after login.
+  const [route, setRoute] = useState<Route>({ name: "calendar" });
+  const home = () => setRoute({ name: "calendar" });
   return (
     <AuthGate apiBaseUrl={API_URL}>
-      {screen === "metrics" ? (
-        <MetricsScreen apiBaseUrl={API_URL} onBack={() => setScreen("trainer")} />
-      ) : screen === "calendar" ? (
-        <CalendarScreen apiBaseUrl={API_URL} onBack={() => setScreen("trainer")} />
+      {route.name === "metrics" ? (
+        <MetricsScreen apiBaseUrl={API_URL} onBack={home} />
+      ) : route.name === "generate" ? (
+        <TrainerScreen apiBaseUrl={API_URL} day={route.day} routineId={route.routineId} onBack={home} />
       ) : (
-        <TrainerScreen
+        <CalendarScreen
           apiBaseUrl={API_URL}
-          onOpenMetrics={() => setScreen("metrics")}
-          onOpenCalendar={() => setScreen("calendar")}
+          onGenerate={(day) => setRoute({ name: "generate", day })}
+          onModify={(routineId) => setRoute({ name: "generate", routineId })}
+          onOpenMetrics={() => setRoute({ name: "metrics" })}
         />
       )}
       <StatusBar style="light" />

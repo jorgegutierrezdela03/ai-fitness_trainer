@@ -13,7 +13,7 @@ from typing import overload
 from pydantic import ValidationError
 
 from schemas.llm_response import LLM_RESPONSE_ADAPTER, PlanResponse
-from schemas.scope import ACTIVE_SCOPE, TrainingScope
+from schemas.scope import LEGACY_SCOPE, TrainingScope
 from schemas.training_plan import ExerciseItem, StrengthExercise, TrainingPlanLLM
 from schemas.user_profile import SessionGenerationInput
 
@@ -351,7 +351,7 @@ def evaluate_output(
     raw_output: str,
     session_input: SessionGenerationInput | None = None,
     *,
-    scope: TrainingScope = ACTIVE_SCOPE,
+    scope: TrainingScope = LEGACY_SCOPE,
     assumptions: TimeAssumptions = DEFAULT_TIME_ASSUMPTIONS,
 ) -> OutputEvaluation: ...
 
@@ -369,7 +369,7 @@ def evaluate_output(
     session_input: SessionGenerationInput | TrainingScope | None = None,
     assumptions: TimeAssumptions = DEFAULT_TIME_ASSUMPTIONS,
     *,
-    scope: TrainingScope = ACTIVE_SCOPE,
+    scope: TrainingScope = LEGACY_SCOPE,
 ) -> OutputEvaluation:
     if isinstance(session_input, TrainingScope):
         scope, session_input = session_input, None

@@ -68,5 +68,29 @@
     "GD-STD-33",
     "GD-STD-34",
     "GD-STD-36"
+  ],
+  "dev-1b": [
+    "GD-AMB-101",
+    "GD-CMP-101",
+    "GD-CMP-102",
+    "GD-CMP-104",
+    "GD-OOS-101",
+    "GD-SAF-102",
+    "GD-STD-104",
+    "GD-STD-105",
+    "GD-STD-106",
+    "GD-STD-108"
+  ],
+  "test-1b": [
+    "GD-AMB-102",
+    "GD-CMP-103",
+    "GD-CMP-105",
+    "GD-OOS-102",
+    "GD-OOS-103",
+    "GD-SAF-101",
+    "GD-STD-101",
+    "GD-STD-102",
+    "GD-STD-103",
+    "GD-STD-107"
   ]
 }

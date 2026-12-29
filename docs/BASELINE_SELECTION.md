@@ -387,8 +387,11 @@ siguen siendo válidos como registro de esa condición. El código ya no puede r
   3.1 8B con el esquema estricto entró en bucle en algunos casos: tras abrir el JSON, emitía
   tabuladores hasta llenar el contexto. Cada caso así tardaba minutos y se facturaba, y el
   timeout no saltaba, porque OpenRouter mantiene la conexión viva con espacios mientras espera.
-  Desde entonces la respuesta se limita a 4096 tokens (`max_tokens`, queda en `run_config.json`;
-  un plan ocupa unos 1.200) y cada petición tiene un plazo total de `timeout_seconds`. El
+  Desde entonces la respuesta del generador se limita a 3072 tokens (`max_tokens`, queda en
+  `run_config.json`): el plan válido más largo de las ejecuciones hasta ahora ocupa unos 2.600 y
+  la mediana unos 900, así que el límite no corta ninguno. La del juez se limita a 1536 (su
+  juicio más largo ocupa unos 800). Cada petición tiene además un plazo total de
+  `timeout_seconds`. El
   generador y el juez solo usan proveedores que admiten el esquema (`require_parameters`). Un
   caso que llega al límite queda como salida inválida y cuenta como fallo de validez, como pide
   el protocolo. En la prueba de 3 casos ocurrió en GD-STD-02: es un rasgo de esta condición que

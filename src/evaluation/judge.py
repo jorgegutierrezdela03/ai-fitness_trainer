@@ -65,8 +65,10 @@ class JudgeConfig:
     seed: int = 42
     timeout_seconds: float = 120.0
     prompt_version: str = "v1"
-    # Same cap as the generator (baseline.generator.OpenRouterConfig.max_tokens).
-    max_tokens: int = 4096
+    # Cap on the answer's tokens, for the same reason as the generator's
+    # (baseline.generator.OpenRouterConfig.max_tokens). The longest valid judgment so far is
+    # about 800 tokens (2,279 characters).
+    max_tokens: int = 1536
 
     @classmethod
     def from_env(cls) -> "JudgeConfig":
